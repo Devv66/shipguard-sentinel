@@ -244,50 +244,63 @@ export function normalizeIssueKey(rawKey) {
 export async function queryTeamworkGraph(rawIssueKey) {
   const issueKey = normalizeIssueKey(rawIssueKey);
 
-  // Forge's supported Teamwork Graph client is api.asUser().requestTeamworkGraph.
-  // Do not silently substitute fabricated fixture data in production.
   if (process.env.FORGE_RUNTIME === 'true') {
+    const queryKey = process.env.SHIPGUARD_TWG_QUERY_KEY;
+    if (!queryKey) {
+      throw new Error('SHIPGUARD_TWG_QUERY_KEY is not configured. Register the persisted Teamwork Graph query first.');
+    }
     const { default: api } = await import('@forge/api');
-    const cypherQuery = `
-      MATCH (issue:JiraIssue {key: $issueKey})
-      OPTIONAL MATCH (issue)-[:DOCUMENTS|DESCRIBES]->(doc:ConfluencePage)
-      OPTIONAL MATCH (issue)-[:DEPENDS_ON]->(service:ServiceNode)
-      OPTIONAL MATCH (issue)-[:HAS_PR]->(pr:PullRequest)
-      OPTIONAL MATCH (issue)-[:BLOCKS|DEPENDS_ON]->(blocked:JiraIssue)
-      RETURN issue,
-             collect(DISTINCT doc) as documentation,
-             collect(DISTINCT service) as downstreamServices,
-             collect(DISTINCT pr) as pullRequests,
-             collect(DISTINCT blocked) as blockers
-    `;
     const graphql = `
-      query ShipGuardIssueContext($cypherQuery: String!, $params: CypherRequestParams) {
-        cypherQuery(query: $cypherQuery, params: $params) {
-          edges { node { columns { key value { __typename ... on CypherQueryResultListNode {
-            nodes { id data { __typename ... on JiraIssue { id } ... on ConfluencePage { id } } }
-          } } } } }
+      query ShipGuardIssueContext($queryKey: String!, $queryParams: CypherRequestParams) {
+        customQuery(queryKey: $queryKey, queryParams: $queryParams, first: 25) {
+          edges {
+            node {
+              columns {
+                key
+                value {
+                  __typename
+                  ... on CypherQueryResultNode {
+                    id
+                    data {
+                      __typename
+                      ... on JiraWorkItem { id summary }
+                      ... on ConfluencePage { id title webUrl }
+                    }
+                  }
+                  ... on CypherQueryResultListNode {
+                    nodes {
+                      id
+                      data {
+                        __typename
+                        ... on JiraWorkItem { id summary }
+                        ... on ConfluencePage { id title webUrl }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     `;
     const response = await api.asUser().requestTeamworkGraph(graphql, {
-      cypherQuery,
-      params: { issueKey }
+      queryKey,
+      queryParams: { issueKey }
     });
-    if (!response.ok) {
-      throw new Error(`Teamwork Graph request failed (HTTP ${response.status})`);
-    }
-    const payload = await response.json();
-    if (payload.errors?.length) {
-      throw new Error(`Teamwork Graph query rejected: ${payload.errors.map(e => e.message).join('; ')}`);
-    }
-    const columns = (payload.data?.cypherQuery?.edges || [])
-      .flatMap(edge => edge.node?.columns || []);
-    const values = Object.fromEntries(columns.map(column => [column.key, column.value]));
-    const unpack = key => (values[key]?.nodes || []).map(node => node.data).filter(Boolean);
+    const { data, errors } = await response.json();
+    if (errors?.length) throw new Error(`Teamwork Graph query failed: ${errors.map(e => e.message).join('; ')}`);
+    const columns = (data?.customQuery?.edges || []).flatMap(edge => edge.node?.columns || []);
+    const unpack = key => {
+      const col = columns.find(item => item.key === key);
+      const value = col?.value;
+      if (Array.isArray(value?.nodes)) return value.nodes.map(n => n.data).filter(Boolean);
+      return value?.data ? [value.data] : [];
+    };
     const issue = unpack('issue')[0];
-    if (!issue) throw new Error(`No Teamwork Graph issue found for ${issueKey}`);
+    if (!issue) throw new Error(`No readable Teamwork Graph issue found for ${issueKey}`);
     return {
-      issue: { key: issueKey, summary: issue.summary || issue.title || issueKey, priority: issue.priority || 'Medium', ...issue },
+      issue: { key: issueKey, summary: issue.summary || issue.title || issueKey, ...issue },
       documentation: unpack('documentation'),
       downstreamServices: unpack('downstreamServices'),
       pullRequests: unpack('pullRequests'),
@@ -295,11 +308,10 @@ export async function queryTeamworkGraph(rawIssueKey) {
     };
   }
 
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('Live Teamwork Graph is unavailable outside the Forge runtime; fixture data is disabled in production.');
+  if ((process.env.NODE_ENV || 'development') === 'production') {
+    throw new Error('Live Teamwork Graph is unavailable outside Forge runtime; fixture data is disabled in production.');
   }
   if (ENTERPRISE_GRAPH_NODES[issueKey]) return ENTERPRISE_GRAPH_NODES[issueKey];
-
   return {
     issue: { key: issueKey, summary: `Fixture audit target ${issueKey}`, status: 'In Progress', priority: 'Medium', fixVersion: 'v2.4.0' },
     documentation: [], downstreamServices: [], pullRequests: [], blockers: []
