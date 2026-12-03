@@ -6,6 +6,12 @@
 let currentIssue = 'PROJ-1042';
 let currentAssessment = null;
 
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>\"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;'
+  })[char]);
+}
+
 // Set up UI
 document.addEventListener('DOMContentLoaded', () => {
   renderIssue(currentIssue);
@@ -134,7 +140,7 @@ async function renderIssue(issueKey) {
   currentAssessment = data;
 
   // Header and title
-  titleDisplay.textContent = `${data.issueKey}: ${data.summary}`;
+  titleDisplay.textContent = `${escapeHtml(data.issueKey)}: ${escapeHtml(data.summary)}`;
 
   // Gauge animation
   dialScore.textContent = `${data.score}%`;
@@ -162,20 +168,20 @@ async function renderIssue(issueKey) {
     {
       icon: '📋',
       type: 'Jira Issue',
-      title: `${data.issueKey} · ${data.status.replace(/_/g, ' ')}`,
-      meta: `Score: ${data.score}% · ${data.blastRadiusCategory}`
+      title: `${escapeHtml(data.issueKey)} · ${escapeHtml(data.status.replace(/_/g, ' '))}`,
+      meta: `Score: ${escapeHtml(data.score)}% · ${escapeHtml(data.blastRadiusCategory)}`
     },
     {
       icon: '📘',
       type: 'Confluence Spec',
-      title: data.receipts.find(r => r.category === 'Documentation')?.message || 'Confluence ADR Record',
+      title: escapeHtml(data.receipts.find(r => r.category === 'Documentation')?.message || 'Confluence ADR Record'),
       meta: 'Traversed via Teamwork Graph'
     },
     {
       icon: '⚡',
       type: 'Downstream Services',
-      title: data.blockers.length > 0 ? `Blocker: ${data.blockers[0].target}` : 'Dependencies Verified Healthy',
-      meta: data.blockers.length > 0 ? data.blockers[0].reason : 'Zero critical regression predicted'
+      title: data.blockers.length > 0 ? `Blocker: ${escapeHtml(data.blockers[0].target)}` : 'Dependencies Verified Healthy',
+      meta: data.blockers.length > 0 ? escapeHtml(data.blockers[0].reason) : 'Zero critical regression predicted'
     }
   ];
 
