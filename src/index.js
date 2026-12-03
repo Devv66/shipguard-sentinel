@@ -5,6 +5,7 @@
 
 import ResolverPkg from '@forge/resolver';
 import api, { route } from '@forge/api';
+import { createHash, randomUUID } from 'node:crypto';
 import { calculateBlastRadius } from './blast_radius.js';
 import { queryTeamworkGraph, queryReleaseGraph, normalizeIssueKey } from './twg_graph.js';
 import { handleMcpRequest } from './mcp_server.js';
@@ -47,50 +48,41 @@ resolver.define('postReceiptToIssue', async (req) => {
   const issueKey = normalizeIssueKey(req?.payload?.issueKey || 'PROJ-1042');
   const summary = req?.payload?.receiptSummary || 'ShipGuard Automated Pre-Flight Verification';
   const timestamp = new Date().toISOString();
-  const hash = `REC-${Buffer.from(`${issueKey}-${timestamp}`).toString('base64').substring(0, 12).toUpperCase()}`;
+  const receiptPayload = { issueKey, summary, timestamp, nonce: randomUUID() };
+  const hash = createHash('sha256').update(JSON.stringify(receiptPayload)).digest('hex');
 
-  // If in Forge Cloud runtime with live Jira API access, post comment to issue in ADF format
-  if (typeof api?.asApp === 'function') {
-    try {
-      await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
-        method: 'POST',
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          body: {
-            type: 'doc',
-            version: 1,
-            content: [
-              {
-                type: 'paragraph',
-                content: [
-                  { type: 'text', text: `🛡️ ShipGuard Sentinel Receipt: ${hash}`, marks: [{ type: 'strong' }] }
-                ]
-              },
-              {
-                type: 'paragraph',
-                content: [
-                  { type: 'text', text: `${summary} · Audited via Atlassian Teamwork Graph.` }
-                ]
-              }
-            ]
-          }
-        })
-      });
-    } catch (err) {
-      console.warn('[Forge API] Could not post live Jira comment:', err.message);
-    }
+  if (typeof api?.asApp !== 'function') {
+    throw new Error('Jira posting is only available inside the Forge runtime; no success receipt was created.');
+  }
+
+  const response = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      body: {
+        type: 'doc',
+        version: 1,
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: `ShipGuard SHA-256 receipt: ${hash}`, marks: [{ type: 'strong' }] }] },
+          { type: 'paragraph', content: [{ type: 'text', text: `${summary} · Created at ${timestamp}.` }] }
+        ]
+      }
+    })
+  });
+
+  if (!response.ok) {
+    const details = await response.text();
+    throw new Error(`Jira comment creation failed (HTTP ${response.status}): ${details.slice(0, 500)}`);
   }
 
   return {
     success: true,
     receiptId: hash,
+    algorithm: 'SHA-256',
     postedAt: timestamp,
     issueKey,
     summary,
-    message: `Verification receipt ${hash} successfully attached to ${issueKey}.`
+    message: `Verification receipt ${hash} posted to ${issueKey}.`
   };
 });
 
