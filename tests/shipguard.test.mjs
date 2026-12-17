@@ -1,24 +1,83 @@
 /**
- * Comprehensive Hardcore Automated Test Suite for ShipGuard Sentinel
- * Validates:
- * 1. Teamwork Graph (TWG) multi-hop Cypher queries and edge cases
- * 2. Deterministic Blast-Radius scoring algorithm and boundary rules
- * 3. Resolved vs Unresolved blocker handling
- * 4. Model Context Protocol (MCP) JSON-RPC 2.0 specification compliance (single & batch)
- * 5. Atlassian Rovo agent action handlers & receipt verification
+ * ShipGuard test suite.
+ * Covers Teamwork Graph adapters, release assessment, deterministic scoring,
+ * MCP JSON-RPC handling, and Rovo action dispatch.
  */
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { fileURLToPath } from 'node:url';
 
 import { calculateBlastRadius } from '../src/blast_radius.js';
 import { queryTeamworkGraph, queryReleaseGraph, normalizeIssueKey } from '../src/twg_graph.js';
+import { assessReleaseReadiness } from '../src/release_assessment.js';
 import { handleMcpRequest, MCP_TOOLS } from '../src/mcp_server.js';
 import { actionHandler } from '../src/index.js';
+import { buildJiraProjectAri, resolveJiraProjectAri } from '../src/live_teamwork_graph.js';
+const TEST_CLOUD_ID = '1db57c20-c0e7-49b3-a90f-9f561f262470';
+const TEST_PROJECT_ARI = `ari:cloud:jira:${TEST_CLOUD_ID}:project/10001`;
+function liveReleaseRow(versionName, issue) {
+  return { node: { columns: [
+    { key: 'version', value: { __typename: 'CypherQueryResultNode', data: {
+      __typename: 'JiraVersion', id: 'version-10000', name: versionName, versionId: '10000'
+    } } },
+    { key: 'issue', value: { __typename: 'CypherQueryResultNode', data: issue } }
+  ] } };
+}
 
 // ============================================================================
 // 1. INPUT SANITIZATION & TWG GRAPH TRAVERSAL TESTS
 // ============================================================================
+
+test('TWG: Jira project ARI is built from validated site and project identifiers', () => {
+  assert.equal(
+    buildJiraProjectAri('10001', TEST_CLOUD_ID),
+    TEST_PROJECT_ARI
+  );
+  assert.throws(() => buildJiraProjectAri('KAN', TEST_CLOUD_ID), /numeric Jira project ID/);
+  assert.throws(() => buildJiraProjectAri('10001', 'invalid-cloud-id'), /valid Forge Jira cloudId/);
+});
+
+test('TWG: Rovo release project lookup confirms the requested Jira project key', async () => {
+  const apiClient = {
+    asUser() {
+      return {
+        async requestJira(path) {
+          assert.equal(path.value_, '/rest/api/3/project/KAN');
+          return { ok: true, status: 200, async json() { return { id: '10001', key: 'KAN' }; } };
+        }
+      };
+    }
+  };
+  assert.equal(
+    await resolveJiraProjectAri('kan', { apiClient, cloudId: TEST_CLOUD_ID }),
+    TEST_PROJECT_ARI
+  );
+  await assert.rejects(
+    resolveJiraProjectAri('KAN', {
+      apiClient: { asUser: () => ({ requestJira: async () => ({ ok: true, json: async () => ({ id: '10001', key: 'OTHER' }) }) }) },
+      cloudId: TEST_CLOUD_ID
+    }),
+    /did not confirm project key/
+  );
+});
+test('Forge manifest: requests every granular Teamwork Graph scope used by the live query', async () => {
+  const manifest = await readFile(new URL('../manifest.yml', import.meta.url), 'utf8');
+  for (const scope of [
+    'read:graph:issue:jira',
+    'read:graph:project:jira',
+    'read:graph:version:jira',
+    'read:graph:issue-status:jira',
+    'read:graph:priority:jira',
+    'read:graph:user:atlassian',
+    'read:graph:issue-remote-link:jira'
+  ]) {
+    assert.match(manifest, new RegExp(`^\\s*-\\s+${scope}$`, 'm'));
+  }
+});
 
 test('TWG: normalizeIssueKey handles valid, lowercase, and invalid inputs gracefully', () => {
   assert.equal(normalizeIssueKey('PROJ-1042'), 'PROJ-1042');
@@ -44,17 +103,134 @@ test('TWG: queryTeamworkGraph retrieves comprehensive multi-hop node for PROJ-10
   assert.ok(data.blockers.length > 0, 'Must contain blocker FIN-319');
 });
 
-test('TWG: queryTeamworkGraph generates synthetic deterministic node for unknown issue keys', async () => {
-  const customKey = 'CUSTOM-7777';
-  const data = await queryTeamworkGraph(customKey);
-
-  assert.equal(data.issue.key, customKey);
-  assert.ok(data.documentation.length > 0, 'Should synthesize documentation node');
-  assert.ok(data.downstreamServices.length > 0, 'Should synthesize default downstream gateway');
-  assert.equal(data.blockers.length, 0);
+test('TWG: demo mode refuses unknown keys instead of fabricating release evidence', async () => {
+  await assert.rejects(
+    queryTeamworkGraph('CUSTOM-7777'),
+    /No demo fixture exists for CUSTOM-7777/
+  );
 });
 
-test('TWG: queryReleaseGraph aggregates version issues correctly', async () => {
+test('TWG: live mode fails closed when its persisted query key is absent', async () => {
+  await assert.rejects(
+    queryTeamworkGraph('PROJ-1042', { mode: 'live', queryKey: '' }),
+    { name: 'LiveGraphConfigurationError' }
+  );
+});
+
+test('TWG: live mode rejects malformed issue keys instead of substituting a fixture key', async () => {
+  await assert.rejects(
+    queryTeamworkGraph('not-an-issue-key', { mode: 'live', queryKey: 'registered-query-key' }),
+    /Invalid Jira issue key/
+  );
+});
+
+test('Blast Radius: live mode rejects malformed issue keys before graph execution', async () => {
+  await assert.rejects(
+    calculateBlastRadius('not-an-issue-key', { mode: 'live', queryKey: 'registered-query-key' }),
+    /Invalid Jira issue key/
+  );
+});
+
+test('TWG: live mode surfaces a failed Teamwork Graph HTTP response', async () => {
+  const apiClient = {
+asUser() {
+      return {
+        async requestJira(path) {
+          assert.equal(path.value_, '/rest/api/3/issue/LIVE-403?fields=id');
+          return { ok:true,status:200,async json(){return {id:'10013'};} };
+        },
+        async requestTeamworkGraph() {
+          return {
+            ok: false,
+            status: 403,
+            async json() {
+              return { errors: [{ message: 'missing graph scope' }] };
+            }
+          };
+        }
+      };
+    }
+  };
+
+  await assert.rejects(
+    queryTeamworkGraph('LIVE-403', { mode: 'live', apiClient, cloudId: '1db57c20-c0e7-49b3-a90f-9f561f262470', queryKey: 'registered-query-key' }),
+    /HTTP 403: missing graph scope/
+  );
+});
+
+test('TWG: live mode maps a persisted-query response without demo fallback', async () => {
+  const apiClient = {
+asUser() {
+      return {
+        async requestJira(path) {
+          assert.equal(path.value_, '/rest/api/3/issue/LIVE-7?fields=id');
+          return { ok:true,status:200,async json(){return {id:'10007'};} };
+        },
+        async requestTeamworkGraph(query, variables) {
+          assert.ok(query.includes('customQuery'));
+          assert.equal(variables.queryKey, 'registered-query-key');
+          assert.deepEqual(variables.queryParams, { issueAri: 'ari:cloud:jira:1db57c20-c0e7-49b3-a90f-9f561f262470:issue/10007' });
+          return {
+            async json() {
+              return {
+                data: {
+                  customQuery: {
+                    edges: [{
+                      node: {
+                        columns: [
+                          {
+                            key: 'issue',
+                            value: {
+                              __typename: 'CypherQueryResultNode',
+                              id: 'node-1',
+                              data: {
+                                __typename: 'JiraWorkItem',
+                                id: 'issue-7', key: 'LIVE-7', summary: 'Live graph evidence',
+                                status: { name: 'In Progress' }, priority: { name: 'High' },
+                                assignee: { displayName: 'Test Owner' }
+                              }
+                            }
+                          },
+                          {
+                            key: 'blockers',
+                            value: {
+                              __typename: 'CypherQueryResultListNode',
+                              nodes: [{
+                                id: 'blocker-node',
+                                data: {
+                                  __typename: 'JiraWorkItem',
+                                  id: 'blocker-1', key: 'LIVE-8', summary: 'Live dependency',
+                                  status: { name: 'Open' }, priority: { name: 'Medium' },
+                                  assignee: { displayName: 'Dependency Owner' }
+                                }
+                              }]
+                            }
+                          }
+                        ]
+                      }
+                    }]
+                  ,
+                    pageInfo: { hasNextPage: false, endCursor: null }
+                  }
+                }
+              };
+            }
+          };
+        }
+      };
+    }
+  };
+
+  const data = await queryTeamworkGraph('LIVE-7', {
+    mode: 'live', apiClient, cloudId: '1db57c20-c0e7-49b3-a90f-9f561f262470', queryKey: 'registered-query-key'
+  });
+  assert.equal(data.dataSource, 'teamwork-graph-live');
+  assert.equal(data.issue.key, 'LIVE-7');
+  assert.equal(data.blockers[0].key, 'LIVE-8');
+  assert.deepEqual(data.documentation, []);
+});
+
+test('TWG: queryReleaseGraph aggregates explicitly matched demo-version issues', async () => {
   const release = await queryReleaseGraph('v2.4.0');
 
   assert.equal(release.releaseVersion, 'v2.4.0');
@@ -62,6 +238,303 @@ test('TWG: queryReleaseGraph aggregates version issues correctly', async () => {
   assert.ok(release.issues.some(i => i.key === 'PROJ-1042'));
   assert.ok(release.issues.some(i => i.key === 'PROJ-1088'));
   assert.ok(release.timestamp);
+  assert.equal(release.dataSource, 'demo-fixture');
+});
+
+test('TWG: unknown demo release does not substitute unrelated fixture issues', async () => {
+  const release = await queryReleaseGraph('not-a-demo-release');
+  assert.equal(release.totalIssues, 0);
+  assert.equal(release.evidence.resultState, 'empty-result');
+  assert.match(release.evidence.notice, /did not substitute another fixture release/);
+});
+
+test('TWG: live release mode fails closed when its persisted query key is absent', async () => {
+  await assert.rejects(
+    queryReleaseGraph('Release 2026.4', { mode: 'live', releaseQueryKey: '' }),
+    { name: 'LiveGraphConfigurationError' }
+  );
+});
+
+test('TWG: live release mode rejects an invalid blank version without a fixture fallback', async () => {
+  await assert.rejects(
+    queryReleaseGraph('  ', { mode: 'live', releaseQueryKey: 'release-query-key' }),
+    /Invalid Jira release version/
+  );
+});
+
+test('TWG: live release mode maps project-scoped JiraVersion membership without demo fallback', async () => {
+  const apiClient = {
+    asUser() {
+      return {
+        async requestTeamworkGraph(query, variables) {
+          assert.ok(query.includes('shipguard_releaseIssues'));
+          assert.equal(variables.queryKey, 'release-query-key');
+          assert.deepEqual(variables.queryParams, { projectAri: TEST_PROJECT_ARI });
+          const item = (key, summary) => ({
+            __typename: 'JiraWorkItem', id: key, key, summary,
+            status: { name: 'In Progress' }, priority: { name: 'High' }
+          });
+          return { async json() { return { data: { customQuery: {
+            edges: [
+              liveReleaseRow('Release 2026.4', item('REL-1', 'First live release item')),
+              liveReleaseRow('Release 2026.4', item('REL-1', 'Duplicate release row')),
+              liveReleaseRow('Other version', item('REL-OTHER', 'Different release'))
+            ],
+            pageInfo: { hasNextPage: false, endCursor: null }
+          } } }; } };
+        }
+      };
+    }
+  };
+  const release = await queryReleaseGraph('Release 2026.4', {
+    mode: 'live', apiClient, releaseQueryKey: 'release-query-key', projectAri: TEST_PROJECT_ARI
+  });
+  assert.equal(release.dataSource, 'teamwork-graph-live');
+  assert.equal(release.totalIssues, 1, 'duplicate Jira work items must be deduplicated');
+  assert.deepEqual(release.issues.map((issue) => issue.key), ['REL-1']);
+  assert.equal(release.evidence.matchingVersionRows, 2);
+  assert.equal(release.evidence.resultState, 'evidence-returned');
+});
+
+test('TWG: live release membership follows every cursor page and preserves all issue rows', async () => {
+  const calls = [];
+  const item = (key) => ({
+    __typename: 'JiraWorkItem', id: `id-${key}`, key, summary: `Summary ${key}`,
+    status: { name: 'To Do' }, priority: { name: 'Medium' }
+  });
+  const apiClient = {
+    asUser() {
+      return {
+        async requestTeamworkGraph(query, variables) {
+          calls.push({ query, variables });
+          const page = variables.after ? 2 : 1;
+          return { async json() { return { data: { customQuery: {
+            edges: [liveReleaseRow('Release 2026.4', item(page === 1 ? 'REL-1' : 'REL-26'))],
+            pageInfo: page === 1
+              ? { hasNextPage: true, endCursor: 'cursor-page-2' }
+              : { hasNextPage: false, endCursor: 'cursor-page-2' }
+          } } }; } };
+        }
+      };
+    }
+  };
+  const release = await queryReleaseGraph('Release 2026.4', {
+    mode: 'live', apiClient, releaseQueryKey: 'release-query-key', projectAri: TEST_PROJECT_ARI
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].variables.after, undefined);
+  assert.equal(calls[1].variables.after, 'cursor-page-2');
+  assert.deepEqual(release.issues.map((issue) => issue.key), ['REL-1', 'REL-26']);
+});
+
+test('Release assessment: empty evidence is not reported as READY', async () => {
+  const apiClient = {
+    asUser() {
+      return {
+        async requestTeamworkGraph() {
+          return { async json() { return { data: { customQuery: {
+            edges: [],
+            pageInfo: { hasNextPage: false, endCursor: null }
+          } } }; } };
+        }
+      };
+    }
+  };
+  const release = await assessReleaseReadiness('Release with no visible issues', {
+    mode: 'live', apiClient, releaseQueryKey: 'release-query-key', projectAri: TEST_PROJECT_ARI
+  });
+  assert.equal(release.status, 'EVIDENCE_UNAVAILABLE');
+  assert.equal(release.requiresReview, true);
+  assert.equal(release.assessments.length, 0);
+  assert.equal(release.avgScore, null);
+});
+
+test('Release assessment: live release membership drives live issue audits', async () => {
+  const releaseItem = {
+    __typename: 'JiraWorkItem', id: 'rel-1', key: 'REL-1', summary: 'Live release item',
+    status: { name: 'In Progress' }, priority: { name: 'High' }
+  };
+  const apiClient = {
+    asUser() {
+      return {
+        async requestJira(path) {
+          assert.equal(path.value_, '/rest/api/3/issue/REL-1?fields=id');
+          return { ok: true, status: 200, async json() { return { id: '20001' }; } };
+        },
+        async requestTeamworkGraph(query, variables) {
+          if (variables.queryKey === 'release-query-key') {
+            assert.ok(query.includes('shipguard_releaseIssues'));
+            assert.deepEqual(variables.queryParams, { projectAri: TEST_PROJECT_ARI });
+            return { async json() { return { data: { customQuery: {
+              edges: [liveReleaseRow('Release 2026.4', releaseItem)],
+              pageInfo: { hasNextPage: false, endCursor: null }
+            } } }; } };
+          }
+          assert.equal(variables.queryKey, 'issue-query-key');
+          assert.ok(query.includes('shipguard_issueContext'));
+          assert.deepEqual(variables.queryParams, { issueAri: `ari:cloud:jira:${TEST_CLOUD_ID}:issue/20001` });
+          return { async json() { return { data: { customQuery: {
+            edges: [{ node: { columns: [{
+              key: 'issue', value: { __typename: 'CypherQueryResultNode', data: releaseItem }
+            }] } }],
+            pageInfo: { hasNextPage: false, endCursor: null }
+          } } }; } };
+        }
+      };
+    }
+  };
+  const release = await assessReleaseReadiness('Release 2026.4', {
+    mode: 'live', apiClient, cloudId: TEST_CLOUD_ID, projectAri: TEST_PROJECT_ARI,
+    releaseQueryKey: 'release-query-key', issueQueryKey: 'issue-query-key'
+  });
+  assert.equal(release.dataSource, 'teamwork-graph-live');
+  assert.equal(release.totalTracked, 1);
+  assert.equal(release.assessments[0].dataSource, 'teamwork-graph-live');
+  assert.equal(release.status, 'CAUTION_REQUIRED', 'uncovered live evidence must never aggregate to READY');
+  assert.equal(release.requiresReview, true);
+  assert.equal(release.cautionCount, 1);
+});
+
+test('Release assessment: issue graph requests are concurrency-bounded to four', async () => {
+  let activeIssueCalls = 0;
+  let maxActiveIssueCalls = 0;
+  const releaseIssues = Array.from({ length: 9 }, (_, index) => ({
+    __typename: 'JiraWorkItem', id: `release-${index}`, key: `REL-${index + 1}`,
+    summary: `Release issue ${index + 1}`, status: { name: 'To Do' },
+    priority: { name: 'Medium' }, assignee: { displayName: 'Owner' }
+  }));
+  const apiClient = {
+    asUser() {
+      return {
+        async requestJira(path) {
+          assert.ok(path.value_.startsWith('/rest/api/3/issue/REL-') && path.value_.endsWith('?fields=id'));
+          const issueKey = path.value_.split('/').pop().split('?')[0];
+          return { ok: true, status: 200, async json() { return { id: String(20000 + Number(issueKey.slice(4))) }; } };
+        },
+        async requestTeamworkGraph(query, variables) {
+          if (variables.queryKey === 'release-query-key') {
+            return { async json() { return { data: { customQuery: {
+              edges: releaseIssues.map((issue) => liveReleaseRow('Release 2026.4', issue)),
+              pageInfo: { hasNextPage: false, endCursor: null }
+            } } }; } };
+          }
+          activeIssueCalls += 1;
+          maxActiveIssueCalls = Math.max(maxActiveIssueCalls, activeIssueCalls);
+          await new Promise((resolve) => setTimeout(resolve, 8));
+          activeIssueCalls -= 1;
+          const issueId = variables.queryParams.issueAri.split('/').pop();
+          const issue = releaseIssues.find((item, index) => String(20001 + index) === issueId);
+          return { async json() { return { data: { customQuery: {
+            edges: [{ node: { columns: [
+              { key: 'issue', value: { __typename: 'CypherQueryResultNode', data: issue } },
+              { key: 'blockers', value: { __typename: 'CypherQueryResultListNode', nodes: [] } }
+            ] } }],
+            pageInfo: { hasNextPage: false, endCursor: null }
+          } } }; } };
+        }
+      };
+    }
+  };
+  const release = await assessReleaseReadiness('Release 2026.4', {
+    mode: 'live', apiClient, cloudId: TEST_CLOUD_ID, projectAri: TEST_PROJECT_ARI,
+    releaseQueryKey: 'release-query-key', issueQueryKey: 'issue-query-key'
+  });
+  assert.equal(release.totalTracked, 9);
+  assert.ok(maxActiveIssueCalls <= 4, `expected at most 4 concurrent calls, observed ${maxActiveIssueCalls}`);
+  assert.equal(release.status, 'CAUTION_REQUIRED');
+});
+
+test('TWG: live query rejects a response without pagination metadata', async () => {
+  const apiClient = {
+asUser() {
+      return {
+        async requestJira(path) {
+    assert.equal(path.value_, '/rest/api/3/serverInfo');
+    return {
+      ok: true,
+      status: 200,
+      async json() { return { baseUrl: 'https://example.atlassian.net' }; }
+    };
+  },
+        async requestTeamworkGraph() {
+          return { async json() { return { data: { customQuery: { edges: [] } } }; } };
+        }
+      };
+    }
+  };
+  await assert.rejects(
+    queryReleaseGraph('Release 2026.4', { mode: 'live', apiClient, releaseQueryKey: 'release-query-key', projectAri: TEST_PROJECT_ARI }),
+    /missing pagination metadata/
+  );
+});
+
+test('TWG: live issue context paginates and rejects repeated cursors', async () => {
+  const calls = [];
+  const issueData = (key) => ({
+    __typename: 'JiraWorkItem', id: `id-${key}`, key, summary: key,
+    status: { name: 'In Progress' }, priority: { name: 'High' }, assignee: { displayName: 'Owner' }
+  });
+  const apiClient = {
+asUser() {
+      return {
+        async requestJira(path) {
+          assert.equal(path.value_, '/rest/api/3/issue/LIVE-7?fields=id');
+          return { ok:true,status:200,async json(){return {id:'10007'};} };
+        },
+        async requestTeamworkGraph(query, variables) {
+          calls.push(variables.after);
+          const secondPage = Boolean(variables.after);
+          return {
+            async json() {
+              return {
+                data: {
+                  customQuery: {
+                    edges: [{ node: { columns: [
+                      { key: 'issue', value: { __typename: 'CypherQueryResultNode', data: issueData('LIVE-7') } },
+                      { key: 'blockers', value: { __typename: 'CypherQueryResultListNode', nodes: secondPage ? [{ data: issueData('LIVE-8') }] : [] } }
+                    ] } }],
+                    pageInfo: secondPage
+                      ? { hasNextPage: false, endCursor: 'cursor-2' }
+                      : { hasNextPage: true, endCursor: 'cursor-2' }
+                  }
+                }
+              };
+            }
+          };
+        }
+      };
+    }
+  };
+
+  const context = await queryTeamworkGraph('LIVE-7', {
+    mode: 'live', apiClient, cloudId: '1db57c20-c0e7-49b3-a90f-9f561f262470', queryKey: 'issue-query-key'
+  });
+  assert.deepEqual(calls, [undefined, 'cursor-2']);
+  assert.equal(context.issue.key, 'LIVE-7');
+  assert.equal(context.blockers[0].key, 'LIVE-8');
+  assert.equal(context.coverage.downstreamServices, false);
+
+  const loopingClient = {
+asUser() {
+      return {
+        async requestJira(path) {
+          assert.equal(path.value_, '/rest/api/3/issue/LIVE-7?fields=id');
+          return {ok:true,status:200,async json(){return {id:'10007'};}};
+        },
+        async requestTeamworkGraph() {
+          return {
+            async json() {
+              return { data: { customQuery: { edges: [], pageInfo: { hasNextPage: true, endCursor: 'same-cursor' } } } };
+            }
+          };
+        }
+      };
+    }
+  };
+  await assert.rejects(
+    queryTeamworkGraph('LIVE-7', { mode: 'live', apiClient: loopingClient, cloudId: '1db57c20-c0e7-49b3-a90f-9f561f262470', queryKey: 'issue-query-key' }),
+    /repeated cursor/
+  );
 });
 
 // ============================================================================
@@ -190,6 +663,25 @@ test('MCP: Returns full tools list in tools/list', async () => {
   assert.ok(names.includes('scan_context_gaps'));
 });
 
+test('MCP stdio runner: speaks line-delimited JSON-RPC without a network listener', async () => {
+  const runner = new URL('../src/mcp_stdio.js', import.meta.url);
+  const child = spawn(process.execPath, [fileURLToPath(runner)], {
+    stdio: ['pipe', 'pipe', 'pipe']
+  });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.on('data', (chunk) => { stdout += chunk; });
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+
+  child.stdin.end(`${JSON.stringify({ jsonrpc: '2.0', id: 'stdio-list', method: 'tools/list' })}\n`);
+  const [exitCode] = await once(child, 'close');
+
+  assert.equal(exitCode, 0, stderr);
+  const response = JSON.parse(stdout.trim());
+  assert.equal(response.id, 'stdio-list');
+  assert.equal(response.result.tools.length, MCP_TOOLS.length);
+});
+
 test('MCP: Handles resources/list and prompts/list cleanly', async () => {
   const resList = await handleMcpRequest({ jsonrpc: '2.0', id: 'res-1', method: 'resources/list' });
   assert.equal(resList.id, 'res-1');
@@ -312,21 +804,21 @@ test('Rovo: actionHandler dispatches all 4 actions cleanly', async () => {
   const res1 = await actionHandler({
     actionKey: 'calculate-blast-radius',
     payload: { issueKey: 'PROJ-1088' }
-  });
+  }, { shipguardGraphOptions: { mode: 'demo' } });
   assert.equal(res1.status, 'SAFE_TO_SHIP');
 
   // Action 2: assess-release-readiness
   const res2 = await actionHandler({
     actionKey: 'assess-release-readiness',
     payload: { releaseVersion: 'v2.4.0' }
-  });
+  }, { shipguardGraphOptions: { mode: 'demo' } });
   assert.equal(res2.releaseVersion, 'v2.4.0');
 
   // Action 3: scan-context-gaps
   const res3 = await actionHandler({
     actionKey: 'scan-context-gaps',
     payload: { issueKey: 'PROJ-1042' }
-  });
+  }, { shipguardGraphOptions: { mode: 'demo' } });
   assert.equal(res3.issueKey, 'PROJ-1042');
   assert.ok(res3.gapsDetected.length > 0);
   assert.ok(res3.remediationChecklist.length > 0);
@@ -335,12 +827,12 @@ test('Rovo: actionHandler dispatches all 4 actions cleanly', async () => {
   const res4 = await actionHandler({
     actionKey: 'post-readiness-receipt',
     payload: { issueKey: 'PROJ-1042', receiptSummary: 'Verified by Lead SRE' }
-  });
+  }, { shipguardGraphOptions: { mode: 'demo' } });
   assert.equal(res4.confirmed, true);
-  assert.ok(res4.receiptId.startsWith('VERIFIED-'));
+  assert.ok(res4.receiptId.startsWith('REC-'));
 
   // Unknown action returns informative error
-  const resErr = await actionHandler({ actionKey: 'unknown-action' });
+  const resErr = await actionHandler({ actionKey: 'unknown-action' }, { shipguardGraphOptions: { mode: 'demo' } });
   assert.ok(resErr.error);
   assert.ok(resErr.supportedActions.length >= 4);
 });

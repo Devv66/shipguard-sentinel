@@ -18,9 +18,9 @@
         </div>
       </div>
       <div class="header-badges">
-        <span class="pill-badge pill-purple">Rovo Agent Active</span>
-        <span class="pill-badge pill-blue">Forge MCP Server</span>
-        <span class="pill-badge pill-green">Teamwork Graph Connected</span>
+        <span class="pill-badge pill-purple">Rovo module configured</span>
+        <span class="pill-badge pill-blue">MCP protocol implemented</span>
+        <span class="pill-badge pill-yellow" id="data-source-indicator">DEMO FIXTURE — NOT LIVE TENANT DATA</span>
       </div>
     </header>
 
@@ -38,7 +38,7 @@
         <!-- Left Sidebar: Selector & Gauge -->
         <div class="sidebar-col">
           <div class="card selector-box">
-            <label for="issue-selector">Audit Target Issue / PR</label>
+            <label for="issue-selector">Standalone Demo Fixture</label>
             <select id="issue-selector" class="custom-select">
               <option value="PROJ-1042">PROJ-1042: Payment Microservice v2 (High Risk - Blocked)</option>
               <option value="PROJ-1088">PROJ-1088: User Preference Dropdown (Safe - Verified)</option>
@@ -46,7 +46,7 @@
               <option value="PROJ-3050">PROJ-3050: Kafka 3.7 Upgrade (Caution - Stale Runbook)</option>
             </select>
             <div style="margin-top: 10px; display: flex; gap: 8px;">
-              <input type="text" id="custom-issue-input" placeholder="Or enter Jira key (e.g. PROJ-999)" class="custom-select" style="flex: 1;" />
+              <input type="text" id="custom-issue-input" placeholder="Live key only in configured Forge test org" class="custom-select" style="flex: 1;" />
               <button id="btn-custom-audit" class="action-btn secondary" style="white-space: nowrap; padding: 6px 12px; font-size: 12px;">Audit Key</button>
             </div>
           </div>
@@ -54,7 +54,7 @@
           <div class="card">
             <div class="card-title">
               <span>Blast Radius Score</span>
-              <span style="font-size: 11px; color: var(--ds-text-subtle);">Deterministic TWG</span>
+              <span style="font-size: 11px; color: var(--ds-text-subtle);">Deterministic evidence scoring</span>
             </div>
             <div class="gauge-wrapper">
               <div class="dial" id="dial">
@@ -83,15 +83,31 @@
           </div>
         </div>
 
-        <!-- Right Main Column: Receipts & Do Next -->
+        <!-- Right Main Column: Release summary, Receipts & Do Next -->
         <div class="main-col">
+          <div class="card" style="margin-bottom: 20px;">
+            <div class="card-title">
+              <span>Release Membership Assessment</span>
+              <span class="pill-badge pill-blue" id="release-source-indicator">Awaiting assessment</span>
+            </div>
+            <p style="font-size: 13px; color: var(--ds-text-subtle); margin-bottom: 12px;">
+              In Forge, this first reads the selected JiraVersion through its registered membership query, then audits only the returned issue keys. A successful empty result is evidence unavailable, not a ready release.
+            </p>
+            <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+              <input id="release-version-input" type="text" value="v2.4.0" class="custom-select" aria-label="Release version" style="flex: 1;" />
+              <button id="btn-assess-release" class="action-btn secondary" style="white-space: nowrap;">Assess Release</button>
+            </div>
+            <div id="release-assessment-summary" style="font-size: 13px; color: var(--ds-text-subtle);">Standalone preview will show labelled fixture membership for v2.4.0. A Forge failure will be shown as a verified-result error.</div>
+            <div id="release-assessment-items" style="margin-top: 10px; font-size: 12px;"></div>
+          </div>
+
           <div class="card" style="margin-bottom: 20px;">
             <div class="card-title">
               <span id="issue-title-display">Loading Issue Context...</span>
               <span class="pill-badge pill-blue" id="version-badge">FixVersion: v2.4.0</span>
             </div>
             <p style="font-size: 13px; color: var(--ds-text-subtle); margin-bottom: 16px;">
-              Every metric below is backed by Atlassian Teamwork Graph Cypher traversal across linked Jira tickets, Confluence ADRs, Bitbucket PR diffs, and Opsgenie on-call schedules.
+              Standalone preview uses labelled demo fixtures. A configured Forge development installation uses only evidence returned by its registered Teamwork Graph persisted query; missing evidence is reported as missing, never invented.
             </p>
 
             <h3 style="font-size: 14px; font-weight: 700; margin-bottom: 12px;">Audit Receipts ("Receipts over Hallucinations")</h3>
@@ -118,21 +134,21 @@
     <section id="tab-agent" class="tab-pane" style="display: none;">
       <div class="card">
         <div class="card-title">
-          <span>Rovo Assignable Agent Simulation: <code>@ShipGuard Sentinel</code></span>
+          <span>Rovo Assignable Agent: <code>@ShipGuard Sentinel</code></span>
           <span class="pill-badge pill-purple">rovo:agent Module</span>
         </div>
         <p style="font-size: 13px; color: var(--ds-text-subtle); margin-bottom: 16px;">
-          Developers and release managers can invoke <b>@ShipGuard</b> directly inside Jira issue comments or Atlassian Rovo chat to audit releases without context switching.
+          Open the installed Forge Rovo agent directly from this Jira issue. The agent uses its deployed actions and reports missing Teamwork Graph evidence explicitly.
         </p>
 
         <div style="margin-bottom: 16px;">
           <button id="btn-run-rovo" class="action-btn">
-            <span>⚡ Test @ShipGuard assess-release Command</span>
+            <span>⚡ Open @ShipGuard in Rovo Chat</span>
           </button>
         </div>
 
         <div class="terminal-box" id="rovo-terminal">
-Click the button above to simulate invoking @ShipGuard Sentinel in Rovo Chat...
+Open the deployed ShipGuard Sentinel agent in Rovo Chat to run a real assessment.
         </div>
       </div>
     </section>
@@ -145,16 +161,16 @@ Click the button above to simulate invoking @ShipGuard Sentinel in Rovo Chat...
           <span class="pill-badge pill-blue">rovo:mcp Module</span>
         </div>
         <p style="font-size: 13px; color: var(--ds-text-subtle); margin-bottom: 16px;">
-          ShipGuard exposes an MCP server conforming to JSON-RPC 2.0. External AI IDEs like <b>Cursor</b>, <b>Claude Code</b>, and <b>Windsurf</b> can query Jira release risks and Teamwork Graph dependencies straight from the developer terminal.
+          ShipGuard includes a JSON-RPC 2.0 MCP implementation. The standalone button calls the local preview server; external IDE use requires the documented local/Forge setup and must not be described as a hosted public endpoint.
         </p>
 
         <div style="background: #FAFBFC; border: 1px solid var(--ds-border); border-radius: 6px; padding: 14px; margin-bottom: 16px;">
           <div style="font-weight: 600; font-size: 13px; margin-bottom: 6px;">Exposed MCP Tools:</div>
           <ul style="padding-left: 20px; font-size: 12px; color: var(--ds-text);">
             <li><code>calculate_blast_radius</code>: Computes 0-100 risk score and verification receipts</li>
-            <li><code>assess_release_readiness</code>: Audits all issues in a FixVersion</li>
-            <li><code>query_teamwork_graph</code>: Returns raw Cypher traversal graph</li>
-            <li><code>scan_context_gaps</code>: Identifies unreviewed ADRs and out-of-office owners</li>
+            <li><code>assess_release_readiness</code>: Live mode uses a registered JiraVersion membership query, then audits only returned issue keys; empty membership is not marked ready</li>
+            <li><code>query_teamwork_graph</code>: Returns the configured query result or an explicit configuration error</li>
+            <li><code>scan_context_gaps</code>: Identifies only evidence categories returned by the configured source</li>
           </ul>
         </div>
 
@@ -178,27 +194,25 @@ Ready to dispatch MCP JSON-RPC call...
           <span class="pill-badge pill-green">TWG API &amp; Cypher</span>
         </div>
         <p style="font-size: 13px; color: var(--ds-text-subtle); margin-bottom: 16px;">
-          ShipGuard uses native Cypher queries executed via <code>requestTeamworkGraph</code> to discover non-obvious blast radius paths:
+          Live mode uses a persisted Cypher query registered in the Atlassian Teamwork Graph Query Builder. Raw Cypher is not sent by the Forge app at runtime.
         </p>
 
         <div class="terminal-box" style="margin-bottom: 20px;">
-<span style="color: #FFAB00;">// ShipGuard Teamwork Graph Cypher Query</span>
-<span style="color: #2684FF;">MATCH</span> (issue:JiraIssue {key: <span style="color: #36B37E;">'PROJ-1042'</span>})
-<span style="color: #2684FF;">OPTIONAL MATCH</span> (issue)-[:DOCUMENTS|DESCRIBES]-&gt;(doc:ConfluencePage)
-<span style="color: #2684FF;">OPTIONAL MATCH</span> (issue)-[:DEPENDS_ON]-&gt;(service:ServiceNode)
-<span style="color: #2684FF;">OPTIONAL MATCH</span> (issue)-[:HAS_PR]-&gt;(pr:PullRequest)
-<span style="color: #2684FF;">OPTIONAL MATCH</span> (issue)-[:BLOCKS|DEPENDS_ON]-&gt;(blocked:JiraIssue)
+<span style="color: #FFAB00;">// Persisted query source — register before live Forge use</span>
+<span style="color: #2684FF;">MATCH</span> (issue:JiraWorkItem {key: <span style="color: #36B37E;">$issueKey</span>})
+<span style="color: #2684FF;">OPTIONAL MATCH</span> (issue)-[:jira_work_item_blocks_jira_work_item]-&gt;(blocker:JiraWorkItem)
+<span style="color: #2684FF;">OPTIONAL MATCH</span> (issue)-[:jira_work_item_links_jira_work_item]-&gt;(linked:JiraWorkItem)
+<span style="color: #2684FF;">OPTIONAL MATCH</span> (issue)-[:jira_work_item_links_jira_work_item_remote_link]-&gt;(context:JiraWorkItemRemoteLink)
 <span style="color: #2684FF;">RETURN</span> issue,
-       collect(DISTINCT doc) <span style="color: #2684FF;">as</span> documentation,
-       collect(DISTINCT service) <span style="color: #2684FF;">as</span> downstreamServices,
-       collect(DISTINCT pr) <span style="color: #2684FF;">as</span> pullRequests,
-       collect(DISTINCT blocked) <span style="color: #2684FF;">as</span> blockers
+       collect(DISTINCT blocker) <span style="color: #2684FF;">as</span> blockers,
+       collect(DISTINCT linked) <span style="color: #2684FF;">as</span> linkedWorkItems,
+       collect(DISTINCT context) <span style="color: #2684FF;">as</span> contextLinks
         </div>
 
-        <div style="background: var(--ds-success-light); border: 1px solid #ABF5D1; border-radius: 6px; padding: 14px;">
-          <h4 style="font-size: 13px; color: var(--ds-success); margin-bottom: 4px;">✅ Teamwork Graph Bonus Prize Eligibility Verified:</h4>
-          <p style="font-size: 12px; color: #006644;">
-            This implementation connects to both <code>read:graph:issue:jira</code> and <code>read:graph:page:confluence</code> graph scopes, satisfying the $1,500 Teamwork Graph bonus prize requirements.
+        <div style="background: #FFF7D6; border: 1px solid #FFE380; border-radius: 6px; padding: 14px;">
+          <h4 style="font-size: 13px; color: #7A5D00; margin-bottom: 4px;">⚠️ Development/test-org integration required</h4>
+          <p style="font-size: 12px; color: #5E4A00;">
+            Teamwork Graph is a Forge Preview capability. This project must show a real development-environment query response before making a live-integration or bonus-eligibility claim.
           </p>
         </div>
       </div>

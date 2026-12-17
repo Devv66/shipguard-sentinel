@@ -3,10 +3,13 @@
  * Forge UI Resolvers and Rovo Action Handlers
  */
 
+import { randomUUID } from 'node:crypto';
 import ResolverPkg from '@forge/resolver';
 import api, { route } from '@forge/api';
 import { calculateBlastRadius } from './blast_radius.js';
-import { queryTeamworkGraph, queryReleaseGraph, normalizeIssueKey } from './twg_graph.js';
+import { requireIssueKey, normalizeIssueKey } from './twg_graph.js';
+import { assessReleaseReadiness } from './release_assessment.js';
+import { buildJiraProjectAri, resolveJiraProjectAri } from './live_teamwork_graph.js';
 import { handleMcpRequest } from './mcp_server.js';
 
 // Handle both ESM and CJS bundle shapes for @forge/resolver
@@ -15,82 +18,83 @@ const resolver = new Resolver();
 
 // 1. UI Resolver: Fetch Issue Blast Radius & Receipts
 resolver.define('getIssueBlastRadius', async (req) => {
-  const issueKey = normalizeIssueKey(req?.payload?.issueKey || 'PROJ-1042');
-  return await calculateBlastRadius(issueKey);
+  // calculateBlastRadius validates live input and never changes an invalid key
+  // into a fixture/default issue.
+  return await calculateBlastRadius(req?.payload?.issueKey, {
+    mode: 'live',
+    cloudId: req?.context?.cloudId
+  });
 });
 
 // 2. UI Resolver: Fetch Release Dashboard Data
 resolver.define('getReleaseDashboard', async (req) => {
-  const version = req?.payload?.version || 'v2.4.0';
-  const releaseData = await queryReleaseGraph(version);
-  const assessments = await Promise.all(
-    releaseData.issues.map(iss => calculateBlastRadius(iss.key))
-  );
-
-  const avgScore = assessments.length > 0
-    ? Math.round(assessments.reduce((acc, curr) => acc + curr.score, 0) / assessments.length)
-    : 0;
-  const blockedCount = assessments.filter(a => a.status === 'RELEASE_BLOCKED').length;
-
-  return {
-    releaseVersion: version,
-    avgScore,
-    blockedCount,
-    totalTracked: assessments.length,
-    status: blockedCount > 0 ? 'BLOCKED' : 'READY',
-    assessments
-  };
+  // The project page is scoped to one Jira project. Resolve its numeric ID
+  // from Forge context and constrain release membership to that project.
+  const projectId = req?.context?.extension?.project?.id;
+  const cloudId = req?.context?.cloudId;
+  const projectAri = buildJiraProjectAri(projectId, cloudId);
+  return await assessReleaseReadiness(req?.payload?.version, {
+    mode: 'live',
+    cloudId,
+    projectAri
+  });
 });
 
 // 3. UI Resolver: Post Cryptographic Verification Receipt (With live Jira ADF comment support)
 resolver.define('postReceiptToIssue', async (req) => {
-  const issueKey = normalizeIssueKey(req?.payload?.issueKey || 'PROJ-1042');
-  const summary = req?.payload?.receiptSummary || 'ShipGuard Automated Pre-Flight Verification';
+  const issueKey = requireIssueKey(req?.payload?.issueKey);
+  const summary = String(req?.payload?.receiptSummary || 'ShipGuard Automated Pre-Flight Verification')
+    .trim()
+    .slice(0, 1_000);
   const timestamp = new Date().toISOString();
-  const hash = `REC-${Buffer.from(`${issueKey}-${timestamp}`).toString('base64').substring(0, 12).toUpperCase()}`;
+  // This is a unique receipt identifier, not a cryptographic signature.
+  const receiptId = `REC-${randomUUID().replace(/-/g, '').slice(0, 16).toUpperCase()}`;
 
-  // If in Forge Cloud runtime with live Jira API access, post comment to issue in ADF format
-  if (typeof api?.asApp === 'function') {
-    try {
-      await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
-        method: 'POST',
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          body: {
-            type: 'doc',
-            version: 1,
+  if (typeof api?.asApp !== 'function') {
+    throw new Error('Jira receipt posting is available only in a Forge runtime.');
+  }
+
+  // A write must fail visibly. Never tell the reviewer a Jira comment exists
+  // unless Jira confirms a successful response.
+  const response = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
+    method: 'POST',
+    headers: {
+      'Accept': 'application/json',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      body: {
+        type: 'doc',
+        version: 1,
+        content: [
+          {
+            type: 'paragraph',
             content: [
-              {
-                type: 'paragraph',
-                content: [
-                  { type: 'text', text: `🛡️ ShipGuard Sentinel Receipt: ${hash}`, marks: [{ type: 'strong' }] }
-                ]
-              },
-              {
-                type: 'paragraph',
-                content: [
-                  { type: 'text', text: `${summary} · Audited via Atlassian Teamwork Graph.` }
-                ]
-              }
+              { type: 'text', text: `ShipGuard Sentinel receipt: ${receiptId}`, marks: [{ type: 'strong' }] }
+            ]
+          },
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: `${summary} · Audit timestamp: ${timestamp}` }
             ]
           }
-        })
-      });
-    } catch (err) {
-      console.warn('[Forge API] Could not post live Jira comment:', err.message);
-    }
+        ]
+      }
+    })
+  });
+  if (!response.ok) {
+    throw new Error(`Jira receipt post failed with HTTP ${response.status}.`);
   }
 
   return {
     success: true,
-    receiptId: hash,
+    receiptId,
     postedAt: timestamp,
     issueKey,
     summary,
-    message: `Verification receipt ${hash} successfully attached to ${issueKey}.`
+    dataSource: 'jira-live',
+    message: `Verification receipt ${receiptId} was posted to Jira issue ${issueKey}.`
   };
 });
 
@@ -101,6 +105,9 @@ export const uiResolver = resolver.getDefinitions();
  * Dispatches actions invoked by Atlassian Rovo or external MCP clients.
  */
 export async function actionHandler(event, context) {
+  // Production Forge actions always use live mode. The optional override exists
+  // only for deterministic unit tests; no production manifest path sets it.
+  const graphOptions = context?.shipguardGraphOptions || { mode: 'live' };
   const actionKey = event?.actionKey || event?.action || '';
   const payload = event?.payload || event?.inputs || {};
 
@@ -108,18 +115,31 @@ export async function actionHandler(event, context) {
 
   switch (actionKey) {
     case 'calculate-blast-radius': {
-      const issueKey = normalizeIssueKey(payload.issueKey || 'PROJ-1042');
-      return await calculateBlastRadius(issueKey);
+      const issueKey = graphOptions.mode === 'live'
+        ? requireIssueKey(payload.issueKey)
+        : normalizeIssueKey(payload.issueKey || 'PROJ-1042');
+      return await calculateBlastRadius(issueKey, graphOptions);
     }
 
     case 'assess-release-readiness': {
-      const version = payload.releaseVersion || 'v2.4.0';
-      return await queryReleaseGraph(version);
+      const version = graphOptions.mode === 'live'
+        ? payload.releaseVersion
+        : (payload.releaseVersion || 'v2.4.0');
+      if (graphOptions.mode === 'live') {
+        const projectAri = await resolveJiraProjectAri(payload.projectKey, {
+          apiClient: api,
+          cloudId: context?.cloudId
+        });
+        return await assessReleaseReadiness(version, { ...graphOptions, projectAri });
+      }
+      return await assessReleaseReadiness(version, graphOptions);
     }
 
     case 'scan-context-gaps': {
-      const issueKey = normalizeIssueKey(payload.issueKey || 'PROJ-1042');
-      const result = await calculateBlastRadius(issueKey);
+      const issueKey = graphOptions.mode === 'live'
+        ? requireIssueKey(payload.issueKey)
+        : normalizeIssueKey(payload.issueKey || 'PROJ-1042');
+      const result = await calculateBlastRadius(issueKey, graphOptions);
       return {
         issueKey: result.issueKey,
         score: result.score,
@@ -131,14 +151,54 @@ export async function actionHandler(event, context) {
     }
 
     case 'post-readiness-receipt': {
-      const issueKey = normalizeIssueKey(payload.issueKey || 'PROJ-1042');
-      const hash = `VERIFIED-${Date.now().toString(36).toUpperCase()}`;
+      const issueKey = graphOptions.mode === 'live'
+        ? requireIssueKey(payload.issueKey)
+        : normalizeIssueKey(payload.issueKey || 'PROJ-1042');
+      const summary = payload.receiptSummary || 'Pre-flight verified';
+      const hash = `REC-${randomUUID().replace(/-/g, '').slice(0, 16).toUpperCase()}`;
+
+      if (graphOptions.mode === 'demo') {
+        return {
+          confirmed: true,
+          receiptId: hash,
+          issueKey,
+          summary,
+          dataSource: 'demo-fixture',
+          status: `Demo receipt ${hash} generated locally; it was not posted to Jira.`
+        };
+      }
+
+      const response = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          body: {
+            type: 'doc',
+            version: 1,
+            content: [{
+              type: 'paragraph',
+              content: [{
+                type: 'text',
+                text: `ShipGuard Sentinel receipt ${hash}: ${summary}`
+              }]
+            }]
+          }
+        })
+      });
+      if (!response.ok) {
+        throw new Error(`Jira receipt post failed with HTTP ${response.status}.`);
+      }
+
       return {
         confirmed: true,
         receiptId: hash,
         issueKey,
-        summary: payload.receiptSummary || 'Pre-flight verified',
-        status: `Audit receipt ${hash} signed and appended to release trail`
+        summary,
+        dataSource: 'jira-live',
+        status: `Receipt ${hash} posted to Jira issue ${issueKey}.`
       };
     }
 

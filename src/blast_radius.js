@@ -1,13 +1,11 @@
 /**
  * ShipGuard Deterministic Blast-Radius Engine
- * Hardcore Senior Architect Implementation:
- * - Deterministic, bounded mathematical scoring [5, 100]
- * - Entity deduplication (avoids double-counting circular graph edges)
- * - State-aware blocker triage (differentiates Resolved/Done vs Unresolved blockers)
- * - Cryptographic-style audit receipts (VERIFIED_OK, GAP_CRITICAL, RISK_*)
+ * Deterministic risk scoring for Jira issue context.
+ * Scores are bounded to [5, 100], repeated service relationships are deduplicated,
+ * and resolved blockers do not add risk.
  */
 
-import { queryTeamworkGraph, normalizeIssueKey } from './twg_graph.js';
+import { queryTeamworkGraph, normalizeIssueKey, requireIssueKey } from './twg_graph.js';
 
 const RESOLVED_STATUSES = new Set(['DONE', 'CLOSED', 'RESOLVED', 'VERIFIED', 'RELEASED']);
 
@@ -15,9 +13,13 @@ const RESOLVED_STATUSES = new Set(['DONE', 'CLOSED', 'RESOLVED', 'VERIFIED', 'RE
  * Calculates a deterministic 0-100 blast radius score for a given Jira issue
  * based on multi-hop relationships extracted from the Atlassian Teamwork Graph.
  */
-export async function calculateBlastRadius(rawIssueKey) {
-  const issueKey = normalizeIssueKey(rawIssueKey);
-  const graph = await queryTeamworkGraph(issueKey);
+export async function calculateBlastRadius(rawIssueKey, graphOptions = {}) {
+  // Live audit requests must preserve the exact user-supplied target. Demo
+  // mode retains its ergonomic sample-key default for local preview only.
+  const issueKey = graphOptions.mode === 'live'
+    ? requireIssueKey(rawIssueKey)
+    : normalizeIssueKey(rawIssueKey);
+  const graph = await queryTeamworkGraph(issueKey, graphOptions);
 
   const receipts = [];
   const blockers = [];
@@ -36,14 +38,17 @@ export async function calculateBlastRadius(rawIssueKey) {
   const docs = Array.isArray(graph.documentation) ? graph.documentation : [];
   if (docs.length === 0) {
     score += 25;
+    const liveMessage = graph.dataSource === 'teamwork-graph-live'
+      ? `The configured Teamwork Graph query returned no linked documentation/context evidence for ${issueKey}.`
+      : `Zero Confluence Architectural Decision Records (ADRs) or Runbooks linked to ${issueKey} in the demo fixture.`;
     receipts.push({
       type: 'GAP_CRITICAL',
       receiptId: `REC-DOC-MISSING-${issueKey}`,
       category: 'Documentation',
-      message: `Zero Confluence Architectural Decision Records (ADRs) or Runbooks linked to ${issueKey}.`,
+      message: liveMessage,
       points: '+25 Risk'
     });
-    doNext.push(`Create an Architectural Decision Record (ADR) in Confluence space ENG-ARCH and link it to ${issueKey}.`);
+    doNext.push(`Link a reviewed architecture record or runbook to ${issueKey} and verify it through the configured graph query.`);
   } else {
     const doc = docs[0];
     if (doc.freshnessStatus === 'OUTDATED') {
@@ -56,15 +61,25 @@ export async function calculateBlastRadius(rawIssueKey) {
         points: '+15 Risk'
       });
       doNext.push(`Review and re-certify Confluence runbook "${doc.title}" before release.`);
-    } else {
+    } else if (doc.freshnessStatus === 'FRESH' || doc.freshnessStatus === 'VERIFIED') {
       score -= 10;
       receipts.push({
         type: 'VERIFIED_OK',
         receiptId: `REC-DOC-${doc.id}`,
         category: 'Documentation',
-        message: `Verified fresh ADR: "${doc.title}" (Space: ${doc.space || 'ENG'}, Verified by: ${doc.verifiedBy || 'Lead'}).`,
+        message: `Verified fresh documentation: "${doc.title}" (verified by ${doc.verifiedBy || 'the configured source'}).`,
         points: '-10 Safe'
       });
+    } else {
+      score += 15;
+      receipts.push({
+        type: 'GAP_EVIDENCE',
+        receiptId: `REC-DOC-UNKNOWN-${doc.id}`,
+        category: 'Documentation',
+        message: `Linked context "${doc.title}" is present, but its document type and freshness have not been verified.`,
+        points: '+15 Evidence Gap'
+      });
+      doNext.push(`Verify the document type, owner, and freshness of "${doc.title}" before treating it as release evidence.`);
     }
   }
 
@@ -178,7 +193,7 @@ export async function calculateBlastRadius(rawIssueKey) {
     }
   }
 
-  // 5. Audit Blockers Chain (Crucial Senior Fix: Ignore already-resolved tickets!)
+  // 5. Audit blocker relationships; resolved issues do not add risk
   const blockerList = Array.isArray(graph.blockers) ? graph.blockers : [];
   for (const b of blockerList) {
     if (!b || !b.key) continue;
@@ -213,6 +228,27 @@ export async function calculateBlastRadius(rawIssueKey) {
     }
   }
 
+  // Live Teamwork Graph currently returns only issue, blocker, linked-work-item,
+  // and remote-link evidence. Missing dimensions are unknown, not clean.
+  const coverage = graph.coverage;
+  if (graph.dataSource === 'teamwork-graph-live' && coverage) {
+    const missingDimensions = [];
+    if (!coverage.documentationFreshness) missingDimensions.push('verified documentation freshness');
+    if (!coverage.downstreamServices) missingDimensions.push('downstream service inventory');
+    if (!coverage.pullRequestsAndCi) missingDimensions.push('pull-request and CI status');
+    if (missingDimensions.length > 0) {
+      score += Math.min(15, missingDimensions.length * 5);
+      receipts.push({
+        type: 'GAP_EVIDENCE',
+        receiptId: `REC-LIVE-COVERAGE-${issueKey}`,
+        category: 'Evidence Coverage',
+        message: `Live graph evidence does not currently cover: ${missingDimensions.join(', ')}. Missing data is not treated as a passing check.`,
+        points: `+${Math.min(15, missingDimensions.length * 5)} Evidence Gap`
+      });
+      doNext.push(`Extend and verify the Teamwork Graph query for ${missingDimensions.join(', ')} before making a ship-ready decision.`);
+    }
+  }
+
   // Strict mathematical clamping to invariant range [5, 100]
   const finalScore = Math.min(100, Math.max(5, score));
 
@@ -234,6 +270,8 @@ export async function calculateBlastRadius(rawIssueKey) {
   return {
     issueKey,
     summary: graph.issue?.summary || `Audit of ${issueKey}`,
+    dataSource: graph.dataSource || 'unknown',
+    evidence: graph.evidence || null,
     score: finalScore,
     status,
     badgeColor,

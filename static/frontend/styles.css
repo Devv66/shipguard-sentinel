@@ -114,6 +114,12 @@ body {
   border: 1px solid #ABF5D1;
 }
 
+.pill-yellow {
+  background: #FFF7D6;
+  color: #7A5D00;
+  border: 1px solid #FFE380;
+}
+
 /* Nav Tabs */
 .nav-tabs {
   display: flex;

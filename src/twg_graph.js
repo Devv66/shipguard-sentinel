@@ -1,8 +1,11 @@
 /**
- * Teamwork Graph (TWG) Traversal Module for ShipGuard Sentinel
- * Executes native Cypher graph queries via Atlassian Teamwork Graph API
- * with robust local cache / fallback traversal engine for testing and local dev.
+ * Teamwork Graph (TWG) data sources for ShipGuard Sentinel.
+ *
+ * Demo fixtures are explicit local-preview data. Forge live mode is handled by
+ * a persisted-query adapter and never silently falls back to fixtures.
  */
+
+import { fetchLiveIssueContext, fetchLiveReleaseIssues } from './live_teamwork_graph.js';
 
 // Enterprise Multi-Hop Knowledge Graph Dataset
 const ENTERPRISE_GRAPH_NODES = {
@@ -227,125 +230,127 @@ const ENTERPRISE_GRAPH_NODES = {
 };
 
 /**
- * Standardizes and validates Jira issue key input
+ * Standardizes and validates Jira issue key input for the UI and actions.
  */
 export function normalizeIssueKey(rawKey) {
-  if (!rawKey || typeof rawKey !== 'string') {
-    return 'PROJ-1042';
-  }
+  if (!rawKey || typeof rawKey !== 'string') return 'PROJ-1042';
   const trimmed = rawKey.trim().toUpperCase();
   return /^[A-Z0-9]+-\d+$/.test(trimmed) ? trimmed : 'PROJ-1042';
 }
 
 /**
- * Executes a Cypher query against the Atlassian Teamwork Graph
- * In Forge runtime, calls requestTeamworkGraph() with proper scopes.
+ * Validates an explicitly supplied issue key. Unlike normalizeIssueKey, this
+ * helper never substitutes a different key — essential for a live audit where
+ * a typo must not accidentally review a default issue.
  */
-export async function queryTeamworkGraph(rawIssueKey) {
-  const issueKey = normalizeIssueKey(rawIssueKey);
+export function requireIssueKey(rawKey) {
+  if (typeof rawKey !== 'string') {
+    throw new Error('A Jira issue key is required, for example PROJ-1042.');
+  }
+  const issueKey = rawKey.trim().toUpperCase();
+  if (!/^[A-Z0-9]+-\d+$/.test(issueKey)) {
+    throw new Error(`Invalid Jira issue key: ${rawKey}. Use the format PROJECT-123.`);
+  }
+  return issueKey;
+}
 
-  // Forge production runtime bridge check
-  if (typeof globalThis.requestTeamworkGraph === 'function') {
-    try {
-      const cypherQuery = `
-        MATCH (issue:JiraIssue {key: $issueKey})
-        OPTIONAL MATCH (issue)-[:DOCUMENTS|DESCRIBES]->(doc:ConfluencePage)
-        OPTIONAL MATCH (issue)-[:DEPENDS_ON]->(service:ServiceNode)
-        OPTIONAL MATCH (issue)-[:HAS_PR]->(pr:PullRequest)
-        OPTIONAL MATCH (issue)-[:BLOCKS|DEPENDS_ON]->(blocked:JiraIssue)
-        RETURN issue,
-               collect(DISTINCT doc) as documentation,
-               collect(DISTINCT service) as downstreamServices,
-               collect(DISTINCT pr) as pullRequests,
-               collect(DISTINCT blocked) as blockers
-      `;
-      const response = await globalThis.requestTeamworkGraph({
-        query: cypherQuery,
-        variables: { issueKey }
-      });
+/**
+ * Validates a live Jira release name. Release names are tenant-defined, so the
+ * only safe normalization is trimming; an empty or control-character value
+ * must not be changed into a sample fixture release.
+ */
+export function requireReleaseVersion(rawVersion) {
+  if (typeof rawVersion !== 'string') {
+    throw new Error('A Jira release version is required.');
+  }
+  const releaseVersion = rawVersion.trim();
+  if (!releaseVersion || releaseVersion.length > 255 || /[\u0000-\u001F\u007F]/.test(releaseVersion)) {
+    throw new Error('Invalid Jira release version. Use a non-empty release name up to 255 characters.');
+  }
+  return releaseVersion;
+}
 
-      if (response && response.data && response.data.issue) {
-        return response.data;
-      }
-    } catch (err) {
-      console.warn(`[TWG Cypher] Live traversal fallback for ${issueKey}: ${err.message}`);
-    }
+/**
+ * Reads a single issue context. The caller must select its execution mode:
+ * - demo: the finite, visibly-labelled local fixture set
+ * - live: a real Forge Teamwork Graph persisted query
+ */
+export async function queryTeamworkGraph(rawIssueKey, {
+  mode = 'demo',
+  apiClient,
+  queryKey,
+  cloudId
+} = {}) {
+  // A live request must never silently replace an invalid user-supplied key
+  // with the default demo fixture key.
+  const issueKey = mode === 'live' ? requireIssueKey(rawIssueKey) : normalizeIssueKey(rawIssueKey);
+
+  if (mode === 'live') {
+    return fetchLiveIssueContext(issueKey, { apiClient, queryKey, cloudId });
   }
 
-  // Local knowledge graph retrieval
-  if (ENTERPRISE_GRAPH_NODES[issueKey]) {
-    return ENTERPRISE_GRAPH_NODES[issueKey];
+  if (mode !== 'demo') {
+    throw new Error(`Unsupported ShipGuard graph mode: ${mode}`);
   }
 
-  // Synthetic deterministic node generator for arbitrary issue keys
+  const fixture = ENTERPRISE_GRAPH_NODES[issueKey];
+  if (!fixture) {
+    throw new Error(
+      `No demo fixture exists for ${issueKey}. Standalone preview accepts only the listed sample issues; it will not fabricate release evidence.`
+    );
+  }
+
   return {
-    issue: {
-      key: issueKey,
-      summary: `Automated audit target ${issueKey}`,
-      status: 'In Progress',
-      priority: 'Medium',
-      assignee: 'On-Call Engineer',
-      fixVersion: 'v2.4.0',
-      component: 'Core Platform'
-    },
-    documentation: [
-      {
-        id: `conf-gen-${issueKey.toLowerCase()}`,
-        title: `Technical Specification for ${issueKey}`,
-        space: 'ENG',
-        lastModified: new Date().toISOString().split('T')[0],
-        freshnessStatus: 'FRESH',
-        url: `https://confluence.company.atlassian.net/wiki/spaces/ENG/pages/${issueKey}`,
-        verifiedBy: 'Automated Graph Indexer'
-      }
-    ],
-    downstreamServices: [
-      {
-        service: 'app-gateway',
-        tier: 'Tier-2 High',
-        owner: 'Core Platform Team',
-        onCallStatus: 'ACTIVE',
-        breakingChangeRisk: false,
-        contractSchemaUpdated: true,
-        protocol: 'REST'
-      }
-    ],
-    pullRequests: [
-      {
-        id: `PR-${issueKey.replace(/[^0-9]/g, '') || '101'}`,
-        repo: 'platform-service',
-        author: 'On-Call Engineer',
-        state: 'OPEN',
-        ciStatus: 'PASSED',
-        databaseMigrations: false,
-        filesChanged: 5,
-        additions: 120,
-        deletions: 30
-      }
-    ],
-    blockers: []
+    ...fixture,
+    dataSource: 'demo-fixture',
+    evidence: {
+      queryType: 'local-fixture',
+      notice: 'Demo fixture only — not data from a Jira or Teamwork Graph tenant.'
+    }
   };
 }
 
 /**
- * Traverses release version subgraph across all tracked issues
+ * Reads release membership. Demo mode only returns explicitly matched fixture
+ * issues; live mode executes a separate JiraVersion-to-JiraWorkItem persisted
+ * query. Neither path substitutes an unrelated release for an unknown name.
  */
-export async function queryReleaseGraph(rawVersion = 'v2.4.0') {
+export async function queryReleaseGraph(rawVersion = 'v2.4.0', {
+  mode = 'demo',
+  apiClient,
+  releaseQueryKey,
+  projectAri
+} = {}) {
+  if (mode === 'live') {
+    const version = requireReleaseVersion(rawVersion);
+    return fetchLiveReleaseIssues(version, { apiClient, queryKey: releaseQueryKey, projectAri });
+  }
+  if (mode !== 'demo') throw new Error(`Unsupported ShipGuard graph mode: ${mode}`);
+
   const version = typeof rawVersion === 'string' && rawVersion.trim() ? rawVersion.trim() : 'v2.4.0';
-  const allNodes = Object.values(ENTERPRISE_GRAPH_NODES);
-  const matchedNodes = allNodes.filter(n => n.issue.fixVersion === version);
-  const targetNodes = matchedNodes.length > 0 ? matchedNodes : allNodes;
+  const matchedNodes = Object.values(ENTERPRISE_GRAPH_NODES)
+    .filter((node) => node.issue.fixVersion === version);
+  const isEmpty = matchedNodes.length === 0;
 
   return {
     releaseVersion: version,
-    totalIssues: targetNodes.length,
-    issues: targetNodes.map(item => ({
+    totalIssues: matchedNodes.length,
+    issues: matchedNodes.map((item) => ({
       key: item.issue.key,
       summary: item.issue.summary,
       status: item.issue.status,
       priority: item.issue.priority,
       assignee: item.issue.assignee
     })),
-    timestamp: new Date().toISOString()
+    dataSource: 'demo-fixture',
+    timestamp: new Date().toISOString(),
+    evidence: {
+      queryType: 'local-fixture',
+      queryScope: 'release-version',
+      resultState: isEmpty ? 'empty-result' : 'evidence-returned',
+      notice: isEmpty
+        ? `No demo fixture belongs to release ${version}; ShipGuard did not substitute another fixture release.`
+        : 'Demo fixture only — not data from a Jira or Teamwork Graph tenant.'
+    }
   };
 }
