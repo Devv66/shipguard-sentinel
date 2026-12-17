@@ -15,7 +15,7 @@ import { calculateBlastRadius } from '../src/blast_radius.js';
 import { queryTeamworkGraph, queryReleaseGraph, normalizeIssueKey } from '../src/twg_graph.js';
 import { assessReleaseReadiness } from '../src/release_assessment.js';
 import { handleMcpRequest, MCP_TOOLS } from '../src/mcp_server.js';
-import { actionHandler } from '../src/index.js';
+import { actionHandler, buildReceiptId } from '../src/index.js';
 import { buildJiraProjectAri, resolveJiraProjectAri } from '../src/live_teamwork_graph.js';
 const TEST_CLOUD_ID = '1db57c20-c0e7-49b3-a90f-9f561f262470';
 const TEST_PROJECT_ARI = `ari:cloud:jira:${TEST_CLOUD_ID}:project/10001`;
@@ -169,7 +169,7 @@ asUser() {
         async requestTeamworkGraph(query, variables) {
           assert.ok(query.includes('customQuery'));
           assert.equal(variables.queryKey, 'registered-query-key');
-          assert.deepEqual(variables.queryParams, { issueAri: 'ari:cloud:jira:1db57c20-c0e7-49b3-a90f-9f561f262470:issue/10007' });
+          assert.deepEqual(variables.queryParams, { issueKey: 'LIVE-7' });
           return {
             async json() {
               return {
@@ -372,7 +372,7 @@ test('Release assessment: live release membership drives live issue audits', asy
           }
           assert.equal(variables.queryKey, 'issue-query-key');
           assert.ok(query.includes('shipguard_issueContext'));
-          assert.deepEqual(variables.queryParams, { issueAri: `ari:cloud:jira:${TEST_CLOUD_ID}:issue/20001` });
+          assert.deepEqual(variables.queryParams, { issueKey: 'REL-1' });
           return { async json() { return { data: { customQuery: {
             edges: [{ node: { columns: [{
               key: 'issue', value: { __typename: 'CypherQueryResultNode', data: releaseItem }
@@ -422,8 +422,7 @@ test('Release assessment: issue graph requests are concurrency-bounded to four',
           maxActiveIssueCalls = Math.max(maxActiveIssueCalls, activeIssueCalls);
           await new Promise((resolve) => setTimeout(resolve, 8));
           activeIssueCalls -= 1;
-          const issueId = variables.queryParams.issueAri.split('/').pop();
-          const issue = releaseIssues.find((item, index) => String(20001 + index) === issueId);
+          const issue = releaseIssues.find((item) => item.key === variables.queryParams.issueKey);
           return { async json() { return { data: { customQuery: {
             edges: [{ node: { columns: [
               { key: 'issue', value: { __typename: 'CypherQueryResultNode', data: issue } },
@@ -835,4 +834,23 @@ test('Rovo: actionHandler dispatches all 4 actions cleanly', async () => {
   const resErr = await actionHandler({ actionKey: 'unknown-action' }, { shipguardGraphOptions: { mode: 'demo' } });
   assert.ok(resErr.error);
   assert.ok(resErr.supportedActions.length >= 4);
+});
+
+
+test('TWG contract: Cypher parameter names match queryParams sent by code', async () => {
+  const issueCypher = await readFile(new URL('../docs/teamwork-graph/shipguard-issue-context.cypher', import.meta.url), 'utf8');
+  const releaseCypher = await readFile(new URL('../docs/teamwork-graph/shipguard-release-issues.cypher', import.meta.url), 'utf8');
+  const params = (text) => [...new Set([...text.matchAll(/\$([A-Za-z][A-Za-z0-9_]*)/g)].map((m) => m[1]))].sort();
+  assert.deepEqual(params(issueCypher), ['issueKey']);
+  assert.deepEqual(params(releaseCypher), ['projectAri']);
+});
+
+test('Receipt: SHA-256 digest ID is deterministic for identical content', () => {
+  const input = { issueKey: 'PROJ-1042', summary: 'Verified', timestamp: '2026-12-17T00:00:00.000Z', nonce: 'test-nonce' };
+  const a = buildReceiptId(input);
+  const b = buildReceiptId({ ...input });
+  assert.equal(a, b);
+  assert.match(a, /^REC-[0-9A-F]{16}$/);
+  assert.notEqual(buildReceiptId({ ...input, summary: 'Different' }), a);
+  assert.notEqual(buildReceiptId({ ...input, nonce: 'other-nonce' }), a);
 });

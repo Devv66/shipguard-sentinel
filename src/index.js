@@ -3,7 +3,7 @@
  * Forge UI Resolvers and Rovo Action Handlers
  */
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import ResolverPkg from '@forge/resolver';
 import api, { route } from '@forge/api';
 import { calculateBlastRadius } from './blast_radius.js';
@@ -15,6 +15,26 @@ import { handleMcpRequest } from './mcp_server.js';
 // Handle both ESM and CJS bundle shapes for @forge/resolver
 const Resolver = ResolverPkg.default?.default || ResolverPkg.default || ResolverPkg;
 const resolver = new Resolver();
+
+
+/**
+ * Deterministic SHA-256 content-digest receipt ID.
+ * Digest input is the canonical JSON of {issueKey, summary, timestamp, nonce};
+ * identical inputs always produce the identical ID (unit-tested), while the
+ * per-receipt random nonce keeps real receipts unique. This is a content
+ * digest for audit correlation, not a cryptographic signature: anyone with
+ * the inputs can recompute it, and it does not authenticate the poster.
+ * node:crypto is already used in this module (randomUUID) in the Forge
+ * nodejs22.x runtime, so createHash needs no extra dependency.
+ */
+export function buildReceiptId({ issueKey, summary, timestamp, nonce }) {
+  const digest = createHash('sha256')
+    .update(JSON.stringify({ issueKey, summary, timestamp, nonce }))
+    .digest('hex')
+    .slice(0, 16)
+    .toUpperCase();
+  return `REC-${digest}`;
+}
 
 // 1. UI Resolver: Fetch Issue Blast Radius & Receipts
 resolver.define('getIssueBlastRadius', async (req) => {
@@ -47,8 +67,7 @@ resolver.define('postReceiptToIssue', async (req) => {
     .trim()
     .slice(0, 1_000);
   const timestamp = new Date().toISOString();
-  // This is a unique receipt identifier, not a cryptographic signature.
-  const receiptId = `REC-${randomUUID().replace(/-/g, '').slice(0, 16).toUpperCase()}`;
+  const receiptId = buildReceiptId({ issueKey, summary, timestamp, nonce: randomUUID() });
 
   if (typeof api?.asApp !== 'function') {
     throw new Error('Jira receipt posting is available only in a Forge runtime.');
@@ -155,7 +174,8 @@ export async function actionHandler(event, context) {
         ? requireIssueKey(payload.issueKey)
         : normalizeIssueKey(payload.issueKey || 'PROJ-1042');
       const summary = payload.receiptSummary || 'Pre-flight verified';
-      const hash = `REC-${randomUUID().replace(/-/g, '').slice(0, 16).toUpperCase()}`;
+      const timestamp = new Date().toISOString();
+      const hash = buildReceiptId({ issueKey, summary, timestamp, nonce: randomUUID() });
 
       if (graphOptions.mode === 'demo') {
         return {

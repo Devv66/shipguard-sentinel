@@ -88,7 +88,7 @@ query shipguard_issueContext($queryKey: String!, $queryParams: CypherRequestPara
 
 /**
  * Persisted-query GraphQL wrapper for the JiraVersion -> JiraWorkItem release
- * traversal. The saved Cypher query returns one `issues` list column.
+ * traversal. The saved Cypher query returns `version, issue` rows.
  */
 export const RELEASE_ISSUES_GRAPHQL = `
 query shipguard_releaseIssues($queryKey: String!, $queryParams: CypherRequestParams, $after: String) {
@@ -378,9 +378,14 @@ async function executePersistedQuery({ apiClient, query, queryKey, queryParams, 
 }
 
 /**
- * Resolve a Jira issue key into a Teamwork Graph ARI parameter.
- * The Jira base URL is obtained from the authenticated Forge Jira API,
- * never guessed or hardcoded.
+ * Validate that the Jira issue exists and is visible to the current user
+ * before running the persisted query. The registered Cypher contract
+ * (docs/teamwork-graph/shipguard-issue-context.cypher) declares exactly one
+ * parameter, $issueKey, and matches {key: $issueKey}; the queryParams sent
+ * here must therefore be exactly { issueKey }. Sending an issueAri instead
+ * would not bind to the documented query. The Jira lookup remains as a
+ * fail-closed existence/visibility check (and cloudId validation) so a
+ * missing or inaccessible issue errors clearly before graph execution.
  */
 async function resolveIssueQueryParams(apiClient, issueKey, cloudId) {
   if (!apiClient?.asUser || typeof apiClient.asUser !== 'function') {
@@ -427,7 +432,8 @@ async function resolveIssueQueryParams(apiClient, issueKey, cloudId) {
     throw new LiveGraphResponseError('Jira issue lookup did not return a valid numeric issue ID.');
   }
 
-  return { issueAri: `ari:cloud:jira:${cloudId}:issue/${issueId}` };
+  void issueId; // validated numeric ID above; documented Cypher binds $issueKey
+  return { issueKey };
 }
 
 /**
