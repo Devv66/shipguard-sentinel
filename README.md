@@ -1,118 +1,164 @@
 # 🛡️ ShipGuard Sentinel
-### Autonomous Release Readiness & Blast-Radius Sentinel for Atlassian Forge
-**Built for Codegeist 2026: Build with context. Ship with confidence.**
+### Evidence-first release-readiness checks for Atlassian Forge
 
-[![Tests](https://img.shields.io/badge/tests-passing-brightgreen.svg)](tests/)
-[![Forge](https://img.shields.io/badge/Atlassian-Forge%20CLI%2014.2+-blue.svg)](https://developer.atlassian.com/platform/forge/)
-[![Rovo Agent](https://img.shields.io/badge/Rovo-Assignable%20Agent-purple.svg)](manifest.yml)
-[![MCP](https://img.shields.io/badge/Protocol-MCP%20JSON--RPC%202.0-0052CC.svg)](src/mcp_server.js)
-[![Teamwork Graph](https://img.shields.io/badge/TWG-Cypher%20Traversal-00875A.svg)](src/twg_graph.js)
+**Codegeist 2026 project · locally verified source release candidate**
 
----
+[![Tests](https://img.shields.io/badge/tests-local%20suite%20passing-brightgreen.svg)](tests/)
+[![Forge](https://img.shields.io/badge/Atlassian-Forge%20Custom%20UI-blue.svg)](https://developer.atlassian.com/platform/forge/)
+[![Rovo](https://img.shields.io/badge/Rovo-agent%20and%20actions-purple.svg)](manifest.yml)
+[![MCP](https://img.shields.io/badge/MCP-JSON--RPC%202.0-0052CC.svg)](src/mcp_server.js)
+[![License](https://img.shields.io/badge/license-Apache--2.0-success.svg)](LICENSE)
 
-## 🌟 What is ShipGuard Sentinel?
+## What ShipGuard does
 
-Modern engineering teams face a critical challenge: Jira tickets are marked "Done", CI builds pass, yet deployments trigger outages due to hidden dependency gaps. 
+ShipGuard gives a release reviewer a deterministic risk score and a traceable evidence trail. It has two intentionally distinct modes:
 
-**ShipGuard Sentinel** transforms Atlassian's **Teamwork Graph (TWG)** into an active, autonomous release guardian:
-1. **Deterministic Blast-Radius Score (0–100%):** Replaces subjective "vibes" with mathematical risk evaluation across linked Jira issues, Confluence ADRs, Bitbucket PRs, and Opsgenie on-call schedules.
-2. **Audit Receipts ("Receipts over Hallucinations"):** Every score penalty or bonus is backed by a verifiable entity ID (e.g. `REC-DOC-conf-8821`, `REC-SCHEMA-checkout-api`).
-3. **Assignable Rovo Agent (`@ShipGuard Sentinel`):** Chat with your release directly in Jira or Rovo chat.
-4. **Model Context Protocol (MCP) Server:** Exposes Teamwork Graph context to Cursor, Claude Code, and Windsurf IDEs.
+1. **Standalone demo mode** uses a finite set of clearly labelled local fixtures. It exists for reproducible tests and a safe UI preview; it never claims to be customer, Jira, or Teamwork Graph data.
+2. **Forge live mode** calls registered Teamwork Graph persisted queries as the current user. If a query key, permission, or result is unavailable, it fails visibly rather than silently replacing live evidence with a simulation.
 
----
+The scoring engine emits receipts for data it actually receives and flags missing evidence. It does not infer a CI result, service tier, schema state, or on-call status that a configured graph query did not return.
 
-## 🏗️ Architecture & Stack
+## Live evidence workflow
 
-```
-                     ┌─────────────────────────────────────────┐
-                     │          ATLASSIAN FORGE APP            │
-                     └────────────────────┬────────────────────┘
-                                          │
-       ┌───────────────────┬──────────────┴───────┬────────────────────┐
-       ▼                   ▼                      ▼                    ▼
-┌──────────────┐   ┌───────────────┐     ┌──────────────────┐   ┌─────────────┐
-│  Jira Custom │   │  Rovo Agent   │     │ Forge MCP Server │   │  Teamwork   │
-│  UI / Panel  │   │  (@ShipGuard) │     │  (JSON-RPC 2.0)  │   │ Graph (TWG) │
-│  (Atlaskit)  │   │ (rovo:agent)  │     │   (rovo:mcp)     │   │  (Cypher)   │
-└──────────────┘   └───────────────┘     └──────────────────┘   └─────────────┘
-       │                   │                      │                    │
-       └───────────────────┴──────────────┬───────┴────────────────────┘
-                                          ▼
-                         ┌─────────────────────────────────┐
-                         │   Deterministic Blast-Radius    │
-                         │    & Receipts Audit Engine      │
-                         └─────────────────────────────────┘
+A live release assessment uses **two separately registered persisted queries**:
+
+```text
+JiraVersion → JiraWorkItem membership query
+        │
+        └── for every returned key: issue-context query → deterministic assessment
 ```
 
----
+- `SHIPGUARD_TWG_RELEASE_QUERY_KEY` selects only `JiraWorkItem` records linked to the requested `JiraVersion`.
+- `SHIPGUARD_TWG_ISSUE_QUERY_KEY` retrieves evidence for each returned issue key.
+- Both persisted-query connections follow `pageInfo.hasNextPage` and `endCursor` (`first: 25`, `after`) with a 100-page safety bound. The release Cypher returns one issue per row so cursor pagination covers the full membership set.
+- A zero-row live release result is **`EVIDENCE_UNAVAILABLE`**, not `READY`, because Teamwork Graph can return successful empty results when data is absent, scopes are withheld, or the current user cannot see the data.
+- The current live issue query does not verify documentation freshness, downstream-service inventory, or PR/CI state. These gaps are scored as unknown evidence and force `CAUTION_REQUIRED` (or `BLOCKED` if other risk thresholds apply); they are never interpreted as clean checks.
+- Release aggregation is conservative: any blocked issue blocks the release; any caution/incomplete issue requires review; only fully covered assessments can become `READY`.
+- Live mode never inserts a demo release list or demo issue result.
 
-## 🚀 Quick Start (Local Simulator & Forge)
+The exact contracts, six granular graph scopes, query files, owner setup, and proof plan are in [`docs/teamwork-graph/README.md`](docs/teamwork-graph/README.md).
 
-### 1. Run Automated Test Suite
+## Verified local capabilities
+
+| Capability | Evidence |
+| --- | --- |
+| Deterministic scoring and receipts | Native Node test suite |
+| Demo fixture isolation | Unknown demo issues and releases return errors/empty evidence instead of substitute data |
+| Live issue-query safety | Missing configuration, malformed keys, HTTP/GraphQL failures, response-shape errors, and key mismatch fail closed |
+| Live release-query safety | Missing release query key, invalid version, required-column failure, empty evidence, and returned-membership mapping are tested without fixture fallback |
+| Release verdict safety | Empty membership maps to `EVIDENCE_UNAVAILABLE`; caution/incomplete issue evidence cannot aggregate to `READY` |
+| Teamwork Graph pagination | Cursor pages are followed, missing pagination metadata and repeated/missing cursors fail closed, and release membership is returned one issue per row |
+| Evidence coverage | Missing live documentation freshness, downstream inventory, and PR/CI evidence are explicit gaps, not passing checks |
+| Bounded release assessment | At most four issue assessments execute concurrently; a failed issue prevents a partial release verdict |
+| MCP JSON-RPC protocol handling | Tests for initialization, tools, batches, and errors |
+| Local interactive preview | `npm start` serves the fixture-labelled dashboard and local MCP endpoint |
+| Forge bridge build | `npm run build:frontend` bundles `@forge/bridge` for Custom UI |
+
+For the complete local verification and residual-risk record, see [`FINALIZATION_REPORT.md`](FINALIZATION_REPORT.md).
+
+## Quick start: local demo
+
+Use Node.js **22.23.4+** or **24.22.1+** (the same supported runtime family used by the Forge manifest), then run:
+
 ```bash
-npm test
-```
-All 6 tests validate the deterministic scoring engine, Teamwork Graph Cypher traversal, and MCP server protocol.
-
-### 2. Start Live Interactive Preview Server
-```bash
+npm ci
+npm run check
 npm start
 ```
-Open [http://localhost:3000](http://localhost:3000) to access the interactive Atlaskit UI dashboard, run Rovo Agent simulations, and execute live MCP JSON-RPC calls.
 
-### 3. Deploy to Atlassian Forge Environment
-```bash
-# 1. Login to your Atlassian developer account
-forge login
+Open `http://localhost:3000`. The server binds to `127.0.0.1` only, and the header identifies this as **DEMO FIXTURE — NOT LIVE TENANT DATA**. Use only the listed sample issue keys; arbitrary input is rejected rather than fabricated.
 
-# 2. Register your app ID
-forge register
+## Forge development/test-environment setup
 
-# 3. Deploy to development environment
-forge deploy
+> Teamwork Graph is a Forge Preview capability. Validate the workflow first in an approved organization with non-sensitive Jira test data. Do not claim a shareable judge installation until the owner has deployed, installed, and tested the app from a clean Jira test environment with an administrator granting the requested graph scopes.
 
-# 4. Install onto your development Jira site
-forge install
+1. Use Node.js 22.23.4+ or 24.22.1+ and authenticate as the app owner with the current Forge CLI.
+2. Build the Custom UI and register the real Forge app identity:
+
+   ```bash
+   npm run build:frontend
+   forge register
+   forge lint
+   forge deploy -e development
+   ```
+
+   `forge register` writes the real app identity into `manifest.yml`. Do not invent an app ID.
+
+3. Follow [`docs/teamwork-graph/README.md`](docs/teamwork-graph/README.md) to validate and register both persisted Cypher files:
+
+   - `shipguard-issue-context.cypher`
+   - `shipguard-release-issues.cypher`
+
+4. Set the returned query keys outside source control:
+
+   ```bash
+   forge variables set SHIPGUARD_TWG_ISSUE_QUERY_KEY
+   forge variables set SHIPGUARD_TWG_RELEASE_QUERY_KEY
+   ```
+
+5. Redeploy and install only in the approved test Jira site. An organization administrator may be required for graph scopes.
+6. Capture a real issue response and a real release response before claiming live Teamwork Graph functionality in a demo, Devpost update, or bonus-track field.
+
+## Architecture
+
+```text
+Forge Custom UI ── @forge/bridge invoke ── Forge resolver
+                                              │
+                             ┌────────────────┴─────────────────┐
+                             │                                  │
+                    issue audit                       release assessment
+                             │                                  │
+          persisted issue-context query      persisted JiraVersion membership query
+                             │                                  │
+                    returned evidence             live issue audit per returned key
+
+Standalone server ── explicit local fixtures only (never a Forge fallback)
+Rovo agent/actions ── shared release orchestration / deterministic receipts
+MCP JSON-RPC server ── local demo endpoint / protocol tests
 ```
 
----
+## Teamwork Graph query contract
 
-## 🔌 Model Context Protocol (MCP) Integration
+The live adapter is [`src/live_teamwork_graph.js`](src/live_teamwork_graph.js). The saved-query source and setup guide are in [`docs/teamwork-graph/`](docs/teamwork-graph/).
 
-ShipGuard implements the Model Context Protocol (MCP) standard. Developers using **Cursor**, **Claude Desktop**, or **Claude Code** can add ShipGuard to their `mcpServers` configuration:
+| Saved query | Required result aliases |
+| --- | --- |
+| Issue context | `issue`, `blockers`, `linkedWorkItems`, `contextLinks` |
+| Release membership | `issues` |
+
+The current release query touches `JiraVersion` and `JiraWorkItem`; the issue query also reads status, priority, assignee user, and Jira remote-link context. `manifest.yml` declares the minimum six granular scopes required for those object types. Future query versions must add scopes and tests before using new evidence types.
+
+## MCP local configuration
+
+The repository includes a local line-delimited JSON-RPC MCP stdio runner (`npm run mcp:stdio`). It is not a hosted public endpoint. For local development:
 
 ```json
 {
   "mcpServers": {
     "shipguard": {
       "command": "node",
-      "args": ["/path/to/shipguard-forge/src/mcp_server.js"],
-      "env": {
-        "ATLASSIAN_SITE_URL": "https://your-domain.atlassian.net"
-      }
+      "args": ["/absolute/path/to/shipguard-sentinel/src/mcp_stdio.js"]
     }
   }
 }
 ```
 
-### Available Tools:
-- `calculate_blast_radius(issueKey)`: Computes 0-100 score, audit receipts, and blockers.
-- `assess_release_readiness(releaseVersion)`: Audits all issues in a FixVersion.
-- `query_teamwork_graph(issueKey)`: Returns raw multi-hop Cypher traversal data.
+Run `npm test` before using this local integration. The local MCP endpoint uses explicit demo fixtures; an authenticated Forge/Rovo invocation uses the live-mode graph path.
 
----
+## Codegeist evidence status
 
-## 🏆 Bonus Prize Mapping
+| Track / technology | Source state | Claim threshold |
+| --- | --- | --- |
+| Forge | Custom UI modules, resolvers, actions, and development deploy instructions are present | successful test-org deployment |
+| Rovo | `rovo:agent` and action modules are declared | real Rovo invocation in a test org |
+| MCP | JSON-RPC implementation and tests are present | live/IDE proof if claimed as working with an external client |
+| Teamwork Graph | persisted issue and release adapters, contracts, and tests are present | real test-org responses for both queries |
+| Marketplace publication | not published | do **not** select a Marketplace-published-app category |
 
-| Bonus Category | Module | Status |
-| :--- | :--- | :--- |
-| **Best Agents - Rovo** ($1,500) | `rovo:agent` + reusable `action`s | ✅ Implemented |
-| **Best app with Atlassian MCP** ($1,500) | `rovo:mcp` + JSON-RPC handler | ✅ Implemented |
-| **Teamwork Graph integration** ($1,500) | `requestTeamworkGraph` Cypher queries | ✅ Implemented |
-| **Marketplace published app** ($1,500) | Listing package & ticket workflow | ✅ Ready (See guide) |
+## Security and dependency note
 
----
+The dependency lockfile has known upstream advisories. Do not use a forced package downgrade as a substitute for Forge runtime testing. See [`docs/SHIPGUARD_AUDIT_2026-11-16.md`](docs/SHIPGUARD_AUDIT_2026-11-16.md) for the current independent audit and residual-risk record.
 
-## 📄 License
+## License
+
 Apache-2.0

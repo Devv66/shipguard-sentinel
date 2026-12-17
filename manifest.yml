@@ -20,50 +20,64 @@ modules:
   rovo:agent:
     - key: shipguard-sentinel-agent
       name: ShipGuard Sentinel
-      description: Autonomous release readiness, Teamwork Graph context auditor, and blast-radius calculator.
+      description: Autonomous release readiness, Teamwork Graph context auditor, and
+        blast-radius calculator.
       prompt: >
-        You are ShipGuard Sentinel, an autonomous engineering release auditor.
-        Your mission is to evaluate release readiness, detect missing architectural context,
-        and calculate deterministic blast-radius scores across the Atlassian Teamwork Graph.
-        
-        Strict Guardrails:
-        1. Never fabricate risk percentages or ticket statuses. All metrics must originate from invoked actions.
-        2. Every assessment must cite concrete 'Receipts' (Jira keys, Confluence page titles, PR diff IDs).
-        3. Clearly identify unlinked PRs, unreviewed schema changes, and out-of-office downstream service owners.
-        4. If the blast-radius score exceeds 65%, flag the release as BLOCKED and list actionable remediation steps.
+        You are ShipGuard Sentinel, an evidence-first release readiness auditor.
+        Evaluate only facts returned by the available Forge actions. The current
+        live implementation reads Jira release membership and Jira issue context
+        through Atlassian Teamwork Graph.
+
+        Never invent issue status, scores, dependencies, documentation, owners,
+        pull requests, CI results, or receipt IDs. Cite the exact Jira issue keys
+        and receipt IDs returned by actions. Distinguish VERIFIED, MISSING, and
+        UNKNOWN evidence. Unsupported sources, including Confluence, Compass,
+        Bitbucket, and Opsgenie, must be reported as NOT VERIFIED rather than
+        inferred. Missing evidence must never be treated as a passing check.
+
+        Use the action result as the source of truth for every score and release
+        status. Explain why the result is READY, CAUTION REQUIRED, or BLOCKED
+        using only returned evidence. If a query fails, return INCONCLUSIVE and
+        explain the failure. Never substitute demo fixtures into a live result.
       actions:
         - assess-release-readiness
         - calculate-blast-radius
         - scan-context-gaps
         - post-readiness-receipt
 
-  # 4. Atlassian MCP Server (Exposes TWG & context to Cursor, Claude Code, etc.)
+  # 4. Atlassian-hosted Rovo MCP module (external clients require per-site admin enablement)
   rovo:mcp:
     - key: shipguard-mcp-server
       name: ShipGuard MCP Context Engine
-      description: Model Context Protocol server exposing Teamwork Graph Cypher traversal and release context tools to external developer agents.
-      actions:
+      tools:
         - assess-release-readiness
         - calculate-blast-radius
         - scan-context-gaps
+        - post-readiness-receipt
 
   # 5. Reusable Rovo Actions
   action:
     - key: assess-release-readiness
       name: Assess Release Readiness
-      description: Traverses Teamwork Graph to audit version release readiness, blockers, and documentation gaps.
+      description: Traverses Teamwork Graph to audit version release readiness,
+        blockers, and documentation gaps.
       function: actionHandler
       actionType: READ_ONLY
       inputs:
+        projectKey:
+          title: Jira Project Key
+          type: string
+          required: true
+          description: "Project containing the target release version, e.g. KAN"
         releaseVersion:
           title: Release Version / FixVersion
           type: string
           required: true
-          description: "Target version string, e.g. v2.4.0 or Release-2026-Q4"
+          description: "Exact version name in the selected Jira project"
 
     - key: calculate-blast-radius
       name: Calculate Blast Radius
-      description: Computes deterministic 0-100 blast radius score for a Jira issue and downstream service graph.
+      description: Computes deterministic 0-100 blast radius score for a Jira issue using returned issue context; unavailable downstream relationships remain unknown.
       function: actionHandler
       actionType: READ_ONLY
       inputs:
@@ -75,7 +89,7 @@ modules:
 
     - key: scan-context-gaps
       name: Scan Context Gaps
-      description: Audits Confluence architectural decision records (ADRs), runbooks, and linked PRs for missing context.
+      description: Audits available Jira issue context and reports unsupported documentation, service, or PR/CI evidence as unknown gaps.
       function: actionHandler
       actionType: READ_ONLY
       inputs:
@@ -86,7 +100,8 @@ modules:
 
     - key: post-readiness-receipt
       name: Post Readiness Receipt
-      description: Posts a signed, cryptographic receipt note with blast-radius verification to the Jira issue or release.
+      description: Posts a clearly labelled ShipGuard audit receipt comment to the
+        selected Jira issue after Jira confirms the write.
       function: actionHandler
       actionType: UPDATE
       inputs:
@@ -111,15 +126,25 @@ resources:
     path: static/frontend
 
 app:
-  id: ari:cloud:ecosystem::app/shipguard-sentinel-2026
+  rovo:
+    tag: shipgd
+    description: Release readiness and blast-radius tools for Atlassian teams
+    keywords:
+      - release-readiness
+      - blast-radius
+      - teamwork-graph
+  id: ari:cloud:ecosystem::app/c14c8035-a93a-4bca-b3ba-0ecc9ea5d9a6
   runtime:
-    name: nodejs20.x
+    name: nodejs22.x
 
 permissions:
   scopes:
     - read:jira-work
     - write:jira-work
-    - read:confluence-content.all
-    - read:confluence-space.summary
     - read:graph:issue:jira
-    - read:graph:page:confluence
+    - read:graph:project:jira
+    - read:graph:version:jira
+    - read:graph:issue-status:jira
+    - read:graph:priority:jira
+    - read:graph:user:atlassian
+    - read:graph:issue-remote-link:jira

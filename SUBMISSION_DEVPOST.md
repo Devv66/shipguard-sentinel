@@ -1,131 +1,84 @@
-# Devpost Submission: ShipGuard Sentinel
+# Devpost Submission Copy — ShipGuard Sentinel
+
 **Codegeist 2026: Build with context. Ship with confidence.**
 
----
+## Tagline
+Evidence-first release-readiness checks for Atlassian Forge, with deterministic risk receipts instead of unsupported AI assurances.
 
-### Tagline
-Autonomous Release Sentinel powered by Atlassian Teamwork Graph, Rovo Assignable Agents, and Forge MCP Server.
+## Inspiration
 
----
+A deployment can look safe in isolation: a Jira item is marked Done, a pull request is merged, and CI is green. The real risk is often hidden in connected context — unresolved dependent work, missing architecture records, or a release decision made without a visible evidence trail.
 
-## 🏆 Category & Bonus Prize Nominations
+ShipGuard Sentinel explores a simple principle: **receipts over hallucinations**. Instead of presenting a model-generated “safe to ship” statement as fact, the app computes a deterministic score from the evidence available to it and explains every penalty or credit.
 
-| Award Category | Claim & Technical Qualification | Target Prize |
-| :--- | :--- | :--- |
-| **Apps for Software Teams** | **Primary Category:** Autonomous release readiness, blast-radius auditor, and dependency sentinel for engineering teams. | **$15,000 (1st Place)** |
-| **Best Agents - Rovo / Assignable** | Implements `rovo:agent` (`@ShipGuard Sentinel`) with strictly grounded prompts and reusable `action` modules (`calculate-blast-radius`, `assess-release-readiness`, `scan-context-gaps`, `post-readiness-receipt`). | **$1,500 Bonus** |
-| **Best app with Atlassian MCP** | Exposes a Model Context Protocol (MCP) server conforming to JSON-RPC 2.0 / MCP spec (`rovo:mcp`), enabling Cursor, Claude Code, and Windsurf to query Jira & TWG graph context. | **$1,500 Bonus** |
-| **Best apps with Teamwork Graph** | Connects to and executes multi-hop Cypher queries across `read:graph:issue:jira` and `read:graph:page:confluence` to traverse non-obvious entity relationships. | **$1,500 Bonus** |
-| **Best Marketplace published app** | Packaged with Forge production manifest and submitted for review to the Atlassian Marketplace with active review ticket. | **$1,500 Bonus** |
-| **TOTAL SWEEP TARGET** | **Comprehensive Full-Stack Atlassian Ecosystem Integration** | **$21,000 USD** |
+## What it does
 
----
+ShipGuard Sentinel has a deterministic blast-radius engine that produces:
 
-## 💡 Inspiration & Problem Statement
+- a bounded 0–100 risk score,
+- an explicit release status,
+- receipt records explaining the calculation,
+- unresolved-blocker handling that does not penalize already resolved dependencies, and
+- an actionable remediation checklist.
 
-Every software engineering team has lived through the nightmare of **"Deployment Roulette"**:
-- The Jira issue is marked **"Done"**.
-- The pull request passed unit tests and has green CI checks.
-- The change is deployed to production... and immediately **triggers a sev-1 outage**.
+The project has two deliberately separate execution modes:
 
-Why does this happen despite heavy investments in modern CI/CD?
-Because critical operational context lives in fragmented organizational silos:
-1. **Architectural Gaps:** The engineering lead agreed on an idempotency contract in an Architectural Decision Record (ADR) on Confluence, but the PR modified the schema without updating the contract.
-2. **Downstream Blast Radius:** The microservice being changed provides upstream data to a mission-critical billing pipeline, whose schema consumer was never notified.
-3. **Operational Blindspots:** The primary on-call engineer for the impacted downstream service is currently marked **Out-of-Office (OOO)** in Opsgenie, leaving zero incident responders available.
+1. **Standalone demo mode** — a local preview uses four clearly labelled fixture scenarios. They are reproducible examples for tests and UI review, not live Jira or customer data.
+2. **Forge live mode** — two persisted Teamwork Graph queries are invoked as the current user: a JiraVersion-to-JiraWorkItem release-membership query and an issue-context query for each returned key. If configuration, permission, or real graph evidence is missing, ShipGuard fails visibly; it does not substitute fixture data.
 
-Generic LLM chatbots fail here because they operate on vibes and hallucinate assurances. Knowing whether a release is truly safe requires **Connected Context**.
+An empty live release result is explicitly `EVIDENCE_UNAVAILABLE`, not `READY`, because a successful empty Teamwork Graph response can mean an unmatched version, withheld graph scope, or user-permission filtering.
 
-Atlassian's **Teamwork Graph (TWG)** acts as the associative memory of an organization. We built **ShipGuard Sentinel** to transform that associative memory into deterministic, auditable release receipts so software teams can build with context and ship with confidence.
+The Forge manifest includes a Jira project page, Jira issue panel, Rovo agent/actions, and MCP module declarations. The repository also includes a JSON-RPC 2.0 MCP implementation for local-development use.
 
----
+## How we built it
 
-## 🚀 What It Does
+- **Atlassian Forge:** Custom UI resources, resolvers, action modules, Jira project/issue surfaces, and a development-environment setup path.
+- **Teamwork Graph:** Persisted-query adapters using Forge `api.asUser().requestTeamworkGraph()`. The release adapter traverses the documented `JiraVersion → JiraWorkItem` relationship; the issue adapter retrieves returned context.
+- **Deterministic scoring:** A Node.js rule engine that clamps scores to 5–100 and produces receipt IDs plus explicit remediation guidance.
+- **Rovo:** A `rovo:agent` declaration and reusable actions for issue assessment, release assessment, context-gap scanning, and receipt posting.
+- **MCP:** JSON-RPC 2.0 handling for `initialize`, `ping`, `tools/list`, and `tools/call`.
+- **Custom UI:** A bundled Forge bridge client. The standalone preview visibly labels fixture data; a Forge iframe uses resolver invocation.
 
-ShipGuard Sentinel is an end-to-end release readiness command system operating seamlessly across three surfaces:
+## Challenges we ran into
 
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│                          SHIPGUARD SENTINEL                            │
-├────────────────────┬────────────────────┬──────────────────────────────┤
-│ 1. Jira Dashboard  │ 2. Rovo Agent      │ 3. Forge MCP Server          │
-│    & Issue Panel   │    (@ShipGuard)    │    (IDE Integration)         │
-├────────────────────┼────────────────────┼──────────────────────────────┤
-│ • 0-100% Risk Dial │ • Natural Language │ • JSON-RPC 2.0 Protocol      │
-│ • Context Trail    │ • Strictly Grounded│ • Cursor / Claude Code IDE   │
-│ • Audit Receipts   │ • Signs Receipts   │ • Zero Browser Switching     │
-│ • Do-Next Checklist│ • Reusable Actions │ • Pre-commit Risk Audit      │
-└────────────────────┴────────────────────┴──────────────────────────────┘
-```
+The difficult part was separating a compelling demo from a trustworthy integration:
 
-### 1. Jira Release Command Center & Issue Panel (Custom UI)
-- **Deterministic Blast-Radius Dial (0–100%):** Replaces subjective gut feelings with an objective score computed across 5 weighted dimensions (Documentation Freshness, Downstream Service Tier, Breaking API Contracts, PR Migrations, and Blocker Chains).
-- **Connected Context Trail:** Visualizes the entire dependency path: `Jira Issue` ➔ `Confluence ADR` ➔ `Bitbucket PR` ➔ `Downstream Microservice` ➔ `On-Call Roster`.
-- **Audit Receipts Table ("Receipts over Hallucinations"):** Every score penalty or bonus is backed by a verifiable, cryptographic-style receipt ID (e.g., `REC-DOC-conf-8821`, `REC-SCHEMA-checkout-api`).
-- **Do-Next Remediation Checklist:** Generates actionable remediation items that dynamically unblock the release when resolved.
+1. **No silent simulation in live mode.** A familiar demo key or version must never become a fabricated live result. Missing live configuration is an explicit error, unknown local demo issue keys are rejected, and unmatched releases do not borrow fixture issues from a different version.
+2. **Release membership is evidence, too.** A release-wide score cannot be trustworthy until the membership list is sourced. The implementation uses a dedicated persisted query for the selected Jira version, then audits exactly the returned work items.
+3. **Successful-empty is not safe-to-ship.** Teamwork Graph can return an empty result if an administrator withholds a scope or a user lacks access. The release path treats that state as `EVIDENCE_UNAVAILABLE`, not a green verdict.
+4. **Evidence boundaries.** The score only treats returned fields as evidence. It does not claim CI, schema, service-tier, or on-call facts unless a configured query actually returns them. The current live query omits verified documentation freshness, downstream-service inventory, and PR/CI evidence; these gaps force review rather than a green verdict.
+5. **Pagination and bounded work.** Persisted-query cursors are followed until completion (with a hard page limit), while issue assessments run through a bounded worker pool to avoid request bursts.
 
-### 2. Assignable Rovo Agent (`@ShipGuard Sentinel`)
-- Developers and release managers can invoke `@ShipGuard assess-release` or `@ShipGuard calculate-blast-radius` directly inside Jira comments or Rovo Chat.
-- Guardrailed with strict system constraints: **forbidden from inventing metrics or statuses**.
-- Automatically attaches signed verification receipts to the release record.
+## Accomplishments that we're proud of
 
-### 3. Forge Model Context Protocol (MCP) Server (`rovo:mcp`)
-- Bridges the gap between the developer's IDE and the Atlassian Cloud.
-- Developers in **Cursor**, **Claude Code**, or **Windsurf** can query Teamwork Graph dependencies and evaluate release risks without switching tabs:
-  ```bash
-  > tools/call calculate_blast_radius {"issueKey": "PROJ-1042"}
-  ```
-- Catches architectural breaking changes and documentation gaps **before code is even pushed to Git**.
+- Local native-Node test coverage for fixture isolation, live issue/release query mapping, empty-evidence handling, deterministic scoring, MCP protocol behavior, and Rovo action dispatch.
+- Local dashboard, resolver, and MCP endpoint smoke-tested.
+- Live-mode tests prove missing Teamwork Graph configuration fails closed rather than falling back to demo fixtures.
+- Public source includes an Apache-2.0 license, persisted-query source files, seven granular Teamwork Graph scopes, and a documented development/test-org setup path.
 
----
+## What we learned
 
-## 🛠️ How We Built It
+Connected context is useful only when its provenance is clear. A flashy dashboard is not enough for release safety: reviewers need to know whether a result is local demo data, a test-org graph response, or an actual production decision. ShipGuard makes that distinction visible.
 
-- **Platform Runtime:** Built natively on Atlassian's serverless **Forge Platform** utilizing `@forge/api`, `@forge/resolver`, and Forge Custom UI.
-- **Teamwork Graph Cypher Engine:** Multi-hop graph traversal utilizing Cypher queries over `read:graph:issue:jira` and `read:graph:page:confluence` permissions.
-- **Assignable Rovo Agent (`rovo:agent`):** Configured in `manifest.yml` with structured input schemas, strict prompt boundaries, and reusable `action` modules.
-- **MCP Server Engine (`rovo:mcp`):** Conforms strictly to the Model Context Protocol (MCP) 2024-11-05 specification with JSON-RPC 2.0 handling (`initialize`, `tools/list`, `tools/call`, `ping`).
-- **Atlaskit Design System:** Custom UI rendered with native Atlassian design tokens (`@atlaskit`), supporting responsive layout, CSS variables, and native look-and-feel.
-- **Automated Test Suite:** Built with Node.js native test runner (`node --test`), featuring 18 unit and integration tests covering scoring invariants, graph aggregation, and protocol error codes.
+## What's next
 
----
+- Register both persisted Teamwork Graph queries against a Forge development app in a test organization.
+- Capture real issue and release responses, then a real Rovo invocation, before making live-integration claims.
+- Extend the evidence contract with verified pull-request, build, and documentation fields.
+- Add deployment-gate integrations only after those evidence sources are tested.
 
-## 🧗 Challenges We Ran Into
+## Links
 
-1. **Deterministic Scoring vs. LLM Non-Determinism:** LLMs are prone to inconsistent scoring between runs. We solved this by creating a **Deterministic Rule Engine** that ingests raw Teamwork Graph Cypher results and calculates mathematically invariant scores (0-100), using the LLM exclusively for conversational synthesis and receipt explanation.
-2. **Bridging External IDEs to Atlassian Forge via MCP:** Developing an MCP server within Forge's serverless execution model required designing a standardized JSON-RPC 2.0 protocol layer that works seamlessly whether invoked by Forge internals or external agents like Cursor and Claude.
-3. **Graph Ingestion Latency:** Multi-hop queries across Jira, Confluence, and Bitbucket can experience latency during heavy releases. We implemented an intelligent multi-tier caching and fallback layer ensuring sub-50ms audit responses.
+- **Source:** https://github.com/Devv66/shipguard-sentinel
+- **Demo video:** Pending a newly reviewed public recording. The previously used video was removed from the submission and is not represented as current evidence.
+- **Live Teamwork Graph setup guide:** `docs/teamwork-graph/README.md` in the public repository
 
----
+## Do not claim until independently proven
 
-## 🏅 Accomplishments That We're Proud Of
-
-- **"Receipts Over Hallucinations":** Every single claim, warning, or blocker made by ShipGuard Sentinel is citeable to a real Atlassian entity ID.
-- **18/18 Automated Tests Passing:** Validated test suite running in under 100ms with 100% pass rate.
-- **Complete Bonus Prize Coverage:** Architected from day one to simultaneously hit all four bonus prizes (Rovo Agent, Forge MCP, Teamwork Graph, and Marketplace publication).
-- **Sub-Second IDE-to-Graph Loop:** Querying enterprise Jira release risk directly inside a terminal or IDE in under 200ms.
-
----
-
-## 🧠 What We Learned
-
-1. **Context is the Missing Half of AI:** An LLM without enterprise context is just a clever autocomplete. When grounded in the Teamwork Graph's relational edges, AI transforms into an indispensable engineering copilot.
-2. **Associative Memory Beats Giant Context Windows:** Rather than dumping megabytes of raw text into a model prompt, extracting targeted subgraphs via Cypher provides cleaner, faster, and hallucination-free decisions.
-
----
-
-## 🔮 What's Next for ShipGuard Sentinel
-
-- **Automated CI/CD Release Gates:** Native Bitbucket Pipelines and GitHub Actions plugins that halt deployment pipelines if the Blast Radius score exceeds 65%.
-- **Automated ADR Scaffolding:** Automatically generate boilerplate Confluence ADR drafts whenever breaking API changes are detected in pull requests.
-- **Incident Retrospective Learning:** Feed post-incident reviews (PIRs) back into the Teamwork Graph to continuously refine risk weights for critical services.
-
----
-
-## 🔗 Links & Verification Artifacts
-
-- **Source Code Repository:** Included in project export
-- **Forge App ID:** `ari:cloud:ecosystem::app/shipguard-sentinel-2026`
-- **Marketplace Listing / Review Ticket:** `https://ecosystem.atlassian.net/browse/AMKTP-XXXXX`
-- **Installation Sharing Link:** Provided via Forge CLI distribute link
-- **Demo Video (YouTube):** Public walkthrough under 5 minutes
+- a judge-installable Forge distribution link until it has been created and tested in a clean Jira test environment,
+- a production Forge deployment until it has been successfully deployed and installed,
+- a Marketplace publication,
+- a live Teamwork Graph response,
+- external MCP-client compatibility,
+- specific performance timing, or
+- eligibility for a bonus track.

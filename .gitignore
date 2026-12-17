@@ -1,0 +1,9 @@
+node_modules/
+.tools/
+.env
+.env.*
+!.env.example
+.forge/
+coverage/
+.DS_Store
+npm-debug.log*

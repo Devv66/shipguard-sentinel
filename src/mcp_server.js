@@ -5,7 +5,8 @@
  */
 
 import { calculateBlastRadius } from './blast_radius.js';
-import { queryTeamworkGraph, queryReleaseGraph, normalizeIssueKey } from './twg_graph.js';
+import { queryTeamworkGraph, normalizeIssueKey } from './twg_graph.js';
+import { assessReleaseReadiness } from './release_assessment.js';
 
 export const MCP_TOOLS = [
   {
@@ -186,30 +187,29 @@ async function handleSingleMcpRequest(requestBody) {
 
       if (name === 'assess_release_readiness') {
         const version = args?.releaseVersion || 'v2.4.0';
-        const release = await queryReleaseGraph(version);
-        const assessments = await Promise.all(
-          release.issues.map(iss => calculateBlastRadius(iss.key))
-        );
-        const avgScore = Math.round(assessments.reduce((acc, curr) => acc + curr.score, 0) / assessments.length);
-        const blockedCount = assessments.filter(a => a.status === 'RELEASE_BLOCKED').length;
+        // The local MCP endpoint intentionally runs the labelled demo source.
+        // Forge/Rovo invokes the same orchestration with mode: 'live'.
+        const release = await assessReleaseReadiness(version, { mode: 'demo' });
 
         const summaryText = [
           `### 📦 Release Readiness Assessment: ${release.releaseVersion}`,
-          `- **Total Tracked Issues:** ${release.totalIssues}`,
-          `- **Average Blast Radius:** ${avgScore}/100`,
-          `- **Critical Blockers Detected:** ${blockedCount}`,
-          `- **Overall Verdict:** ${blockedCount > 0 ? '⛔ BLOCKED' : '✅ READY TO SHIP'}`,
+          `- **Evidence source:** ${release.dataSource}`,
+          `- **Total Tracked Issues:** ${release.totalTracked}`,
+          `- **Average Blast Radius:** ${release.avgScore === null ? 'not calculated' : `${release.avgScore}/100`}`,
+          `- **Critical Blockers Detected:** ${release.blockedCount}`,
+          `- **Overall Verdict:** ${release.status === 'EVIDENCE_UNAVAILABLE' ? '⚠️ EVIDENCE UNAVAILABLE' : (release.status === 'BLOCKED' ? '⛔ BLOCKED' : '✅ READY TO SHIP')}`,
           '',
+          release.message || '',
           '#### Issues Breakdown:',
-          ...assessments.map(a => `- **${a.issueKey}**: ${a.summary} (${a.score}% - ${a.status})`)
-        ].join('\n');
+          ...release.assessments.map((assessment) => `- **${assessment.issueKey}**: ${assessment.summary} (${assessment.score}% - ${assessment.status})`)
+        ].filter(Boolean).join('\n');
 
         return {
           jsonrpc: '2.0',
           id,
           result: {
             content: [{ type: 'text', text: summaryText }],
-            data: { releaseVersion: release.releaseVersion, avgScore, blockedCount, assessments }
+            data: release
           }
         };
       }

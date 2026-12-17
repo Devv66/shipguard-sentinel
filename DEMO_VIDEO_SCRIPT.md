@@ -1,63 +1,69 @@
-# 🎬 ShipGuard Sentinel: 4-Minute Demo Video Script
-**Target Duration:** 3 minutes 50 seconds (Strict Hackathon Rule: Under 5 Minutes)
-**Platform:** YouTube (Public)
-**Target Rubric:** Presentation (20%), Tech Implementation (20%), Innovation (20%)
+# 🎬 ShipGuard Sentinel — truthful 2 minute 35 second demo script
 
----
+**Target:** public YouTube, English narration or English subtitles, under 3 minutes.
 
-### Video Structure Breakdown
+**Rule:** Never present the local `PROJ-*` fixtures as real customer, Jira, Confluence, Bitbucket, Opsgenie, Rovo, or Teamwork Graph data. On-screen labels must say **DEMO FIXTURE — NOT LIVE TENANT DATA** until an actual Forge development/test-org query is captured.
 
-```
-0:00 - 0:35  | ACT 1: The Hook & The Problem ("Deployment Roulette")
-0:35 - 1:30  | ACT 2: Jira Dashboard & Teamwork Graph (TWG) Blast Radius
-1:30 - 2:20  | ACT 3: Assignable Rovo Agent (@ShipGuard Sentinel) Live Chat
-2:20 - 3:10  | ACT 4: Model Context Protocol (MCP) in Cursor / Terminal
-3:10 - 3:50  | ACT 5: Architecture, Receipts, & Closing Pitch
-```
+## 0:00–0:20 — problem and principle
 
----
+**Visual:** ShipGuard title, then the dashboard header showing the fixture label.
 
-### Shot-by-Shot Walkthrough & Narration
+**Narration:**
 
-#### 🕒 [0:00 - 0:35] ACT 1: The Hook & The Problem
-- **Visual:** Open with a slide or screen showing a failed deployment notification (Slack/Paging alert) or a Jira issue marked "Done".
-- **Voiceover:**
-  > *"Every engineering team knows the dread of 'Deployment Roulette'. The Jira ticket is marked 'Done', CI is green, yet releasing to production causes a sev-1 outage. Why? Because critical context is fragmented: someone changed an API without updating the Confluence Architecture Record, or the downstream service owner is out of office. AI chatbots can guess, but guessing in production causes outages. Welcome to ShipGuard Sentinel: built for Codegeist 2026."*
+> Release decisions fail when context is missing. ShipGuard Sentinel is an evidence-first release-readiness prototype for Atlassian Forge. Its principle is simple: receipts over hallucinations.
 
-#### 🕒 [0:35 - 1:30] ACT 2: Jira Dashboard & Teamwork Graph (TWG)
-- **Visual:** Screen shares the ShipGuard Sentinel Jira Project Page (or local live preview at `localhost:3000`). Select `PROJ-1042` from the dropdown. The Blast Radius dial turns Red at 90% (RELEASE BLOCKED).
-- **Voiceover:**
-  > *"ShipGuard Sentinel transforms Atlassian's Teamwork Graph into an autonomous release auditor. Here on our Jira release dashboard, ShipGuard analyzes ticket PROJ-1042. Instead of AI hallucinations, ShipGuard calculates a deterministic Blast Radius score: 90%, Release Blocked.*
-  > *Look at the Connected Context Trail below: via multi-hop Cypher queries, it traversed the issue to Confluence ADR-42, to the Bitbucket PR, and discovered a critical blocker: breaking API changes on Tier-1 microservice 'checkout-api' without an updated contract schema, plus an on-call engineer who is Out-of-Office.*
-  > *Every penalty is backed by a verifiable 'Receipt'. And here is an actionable Do-Next checklist to unblock the release."*
-- **Action:** Switch dropdown to `PROJ-1088`. The dial animates smoothly to Green (15% - SAFE TO SHIP).
-  > *"When an issue is safe, like PROJ-1088, the gauge confirms zero blockers and signs a cryptographic release receipt."*
+## 0:20–1:05 — deterministic fixture demo
 
-#### 🕒 [1:30 - 2:20] ACT 3: Rovo Assignable Agent (`@ShipGuard`)
-- **Visual:** Click over to the "Rovo Agent" tab or Atlassian Rovo chat window. Click "Test @ShipGuard assess-release Command".
-- **Voiceover:**
-  > *"Next is our Rovo Assignable Agent: @ShipGuard Sentinel. Using the official `rovo:agent` and reusable `action` modules, developers can chat directly with their releases inside Jira comments or Rovo Chat.*
-  > *We ask: `@ShipGuard assess-release PROJ-1042`.*
-  > *The agent invokes our deterministic action handlers, executes the Teamwork Graph query, and returns instant receipts with zero hallucinations. It highlights exact blockers and provides clear remediation steps without the engineer ever leaving their conversation."*
+**Visual:** Run `npm run check`; show 26 passing tests. Open local preview. Select `PROJ-1042`, then `PROJ-1088`.
 
-#### 🕒 [2:20 - 3:10] ACT 4: Atlassian MCP Server (IDE Integration)
-- **Visual:** Switch to the "MCP Developer Tools" tab or open Cursor / VS Code / Terminal. Click "Send JSON-RPC tools/call calculate_blast_radius" to show the live response.
-- **Voiceover:**
-  > *"Now for the developer experience breakthrough: Atlassian MCP. ShipGuard exposes a full Model Context Protocol server via the `rovo:mcp` module conforming to JSON-RPC 2.0.*
-  > *A developer working in Cursor, Claude Code, or Windsurf can query Atlassian Teamwork Graph context straight from their IDE before committing code!*
-  > *With one MCP tool call, the developer inspects downstream dependencies, schema contracts, and on-call availability directly in their code editor."*
+**Narration:**
 
-#### 🕒 [3:10 - 3:50] ACT 5: Architecture, 18 Tests & Closing Pitch
-- **Visual:** Show the terminal running `npm test` (all 18 tests passing in green), followed by the architecture diagram in `README.md`.
-- **Voiceover:**
-  > *"Under the hood, ShipGuard is 100% serverless Forge, backed by an automated test suite with 18 unit and integration tests passing in milliseconds.*
-  > *We qualified for the Apps for Software Teams category, and all four bonus prizes: Rovo Assignable Agents, Atlassian MCP, Teamwork Graph, and Marketplace publication.*
-  > *ShipGuard Sentinel: Build with context. Ship with confidence. Thank you!"*
+> This standalone preview uses labelled demo fixtures so the deterministic scoring engine can be tested safely and reproducibly. For each scenario, ShipGuard calculates a bounded risk score, emits receipts, identifies unresolved blockers, and provides a remediation checklist. Here, the red scenario is blocked; the green scenario has no unresolved fixture blockers.
 
----
+**Required on-screen caption:**
 
-### Recording Tips
-1. Record in 1080p 60fps or 30fps.
-2. Use crisp audio (headset or USB mic).
-3. Keep screen zooms focused on the Blast Radius Gauge, Rovo Chat response, and MCP JSON output.
-4. Upload to YouTube as **Public** and copy the link into Devpost before December 23!
+> DEMO FIXTURES ONLY — NOT LIVE TENANT DATA
+
+## 1:05–1:35 — no fabricated live fallback
+
+**Visual:** Enter an unknown key and show the visible “No verified result” error. Show the Teamwork Graph tab and the persisted query source.
+
+**Narration:**
+
+> The important safety behavior is what ShipGuard refuses to do. An unknown local key is rejected instead of producing fabricated release evidence. In Forge live mode, ShipGuard uses a registered Teamwork Graph persisted query. If its query key, permission, or response is missing, the app fails visibly instead of falling back to demo data.
+
+## 1:35–2:00 — Forge, Rovo, and MCP implementation
+
+**Visual:** Show `manifest.yml` modules for the Jira surface, Rovo agent/actions, and MCP module. Show MCP tab, then local JSON-RPC response.
+
+**Narration:**
+
+> The Forge manifest defines Jira UI surfaces, a Rovo agent with actions, and an MCP module. The repository includes a JSON-RPC 2.0 MCP implementation. This local response demonstrates the protocol implementation; external IDE or Rovo compatibility is claimed only after a real test-org run.
+
+## 2:00–2:25 — live-validation path
+
+**Visual:** Show `docs/teamwork-graph/README.md` and `shipguard-issue-context.cypher`.
+
+**Narration:**
+
+> The remaining integration path is explicit: register the Forge app, validate and save the persisted query in Teamwork Graph Query Builder, configure the returned query key in a test organization, and capture a real response. The source documents each of those steps and keeps the query key out of Git.
+
+## 2:25–2:35 — close
+
+**Visual:** README summary and public repository link.
+
+**Narration:**
+
+> ShipGuard Sentinel turns release-readiness decisions into inspectable evidence. Build with context. Ship with confidence.
+
+## Replace this demo only after real live proof exists
+
+After an authenticated test-org run, replace the fixture section with a short recording that visibly shows:
+
+1. the test Jira site and installed development app,
+2. a real non-sensitive issue key,
+3. the returned Teamwork Graph result and its source label,
+4. the persisted-query configuration without exposing its key, and
+5. a real Rovo action or Forge resolver response.
+
+Keep the final video under 3 minutes and retain English subtitles.
