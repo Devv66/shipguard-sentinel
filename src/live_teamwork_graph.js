@@ -432,8 +432,10 @@ async function resolveIssueQueryParams(apiClient, issueKey, cloudId) {
     throw new LiveGraphResponseError('Jira issue lookup did not return a valid numeric issue ID.');
   }
 
-  void issueId; // validated numeric ID above; documented Cypher binds $issueKey
-  return { issueKey };
+  // Live registered query binds $issueAri (verified by live smoke error
+  // 'Missing parameter issueAri' on 2026-12-18); send issueKey too so the
+  // documented $issueKey contract also binds if the query is re-registered.
+  return { issueKey, issueAri: `ari:cloud:jira:${cloudId}:issue/${issueId}` };
 }
 
 /**

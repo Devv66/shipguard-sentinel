@@ -169,7 +169,7 @@ asUser() {
         async requestTeamworkGraph(query, variables) {
           assert.ok(query.includes('customQuery'));
           assert.equal(variables.queryKey, 'registered-query-key');
-          assert.deepEqual(variables.queryParams, { issueKey: 'LIVE-7' });
+          assert.deepEqual(variables.queryParams, { issueKey: 'LIVE-7', issueAri: 'ari:cloud:jira:1db57c20-c0e7-49b3-a90f-9f561f262470:issue/10007' });
           return {
             async json() {
               return {
@@ -372,7 +372,7 @@ test('Release assessment: live release membership drives live issue audits', asy
           }
           assert.equal(variables.queryKey, 'issue-query-key');
           assert.ok(query.includes('shipguard_issueContext'));
-          assert.deepEqual(variables.queryParams, { issueKey: 'REL-1' });
+          assert.equal(variables.queryParams.issueKey, 'REL-1'); assert.match(variables.queryParams.issueAri, /^ari:cloud:jira:[0-9a-f-]{36}:issue\/20001$/);
           return { async json() { return { data: { customQuery: {
             edges: [{ node: { columns: [{
               key: 'issue', value: { __typename: 'CypherQueryResultNode', data: releaseItem }
