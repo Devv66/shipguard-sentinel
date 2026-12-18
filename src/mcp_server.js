@@ -163,15 +163,15 @@ async function handleSingleMcpRequest(requestBody) {
         const issueKey = normalizeIssueKey(args?.issueKey);
         const assessment = await calculateBlastRadius(issueKey);
         const formattedMarkdown = [
-          `### 🛡️ ShipGuard Blast Radius: ${assessment.issueKey} (${assessment.score}/100 - ${assessment.status})`,
+          `### ShipGuard Blast Radius: ${assessment.issueKey} (${assessment.score}/100 - ${assessment.status})`,
           `**Summary:** ${assessment.summary}`,
           `**Risk Category:** ${assessment.blastRadiusCategory}`,
           '',
-          '#### 🧾 Audit Receipts (Teamwork Graph):',
+          '#### Audit Receipts (Teamwork Graph):',
           ...assessment.receipts.map(r => `- \`[${r.category}]\` ${r.message} (${r.receiptId}) [${r.points}]`),
           '',
-          assessment.blockers.length > 0 ? `#### ⚠️ Critical Blockers:\n${assessment.blockers.map(b => `- **[${b.severity}]** ${b.reason}`).join('\n')}\n` : '',
-          '#### 📋 Do Next Remediation Checklist:',
+          assessment.blockers.length > 0 ? `#### Critical Blockers:\n${assessment.blockers.map(b => `- **[${b.severity}]** ${b.reason}`).join('\n')}\n` : '',
+          '#### Do Next Remediation Checklist:',
           ...assessment.doNext.map(d => `1. ${d}`)
         ].join('\n');
 
@@ -192,12 +192,12 @@ async function handleSingleMcpRequest(requestBody) {
         const release = await assessReleaseReadiness(version, { mode: 'demo' });
 
         const summaryText = [
-          `### 📦 Release Readiness Assessment: ${release.releaseVersion}`,
+          `### Release Readiness Assessment: ${release.releaseVersion}`,
           `- **Evidence source:** ${release.dataSource}`,
           `- **Total Tracked Issues:** ${release.totalTracked}`,
           `- **Average Blast Radius:** ${release.avgScore === null ? 'not calculated' : `${release.avgScore}/100`}`,
           `- **Critical Blockers Detected:** ${release.blockedCount}`,
-          `- **Overall Verdict:** ${release.status === 'EVIDENCE_UNAVAILABLE' ? '⚠️ EVIDENCE UNAVAILABLE' : (release.status === 'BLOCKED' ? '⛔ BLOCKED' : '✅ READY TO SHIP')}`,
+          `- **Overall Verdict:** ${release.status === 'EVIDENCE_UNAVAILABLE' ? 'EVIDENCE UNAVAILABLE' : (release.status === 'BLOCKED' ? 'BLOCKED' : 'READY TO SHIP')}`,
           '',
           release.message || '',
           '#### Issues Breakdown:',

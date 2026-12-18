@@ -1,4 +1,4 @@
-# 🛡️ ShipGuard Sentinel
+# ShipGuard Sentinel
 ### Evidence-first release-readiness checks for Atlassian Forge
 
 **Codegeist 2026 project · live-verified in development test org (Forge v4.7.0)**

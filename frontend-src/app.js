@@ -262,13 +262,13 @@ async function renderIssue(issueKey) {
 
   if (data.status === 'RELEASE_BLOCKED') {
     scoreBadge.className = 'score-badge badge-blocked';
-    scoreBadge.textContent = '⛔ RELEASE BLOCKED';
+    scoreBadge.textContent = 'RELEASE BLOCKED';
   } else if (data.status === 'SAFE_TO_SHIP') {
     scoreBadge.className = 'score-badge badge-safe';
-    scoreBadge.textContent = '✅ SAFE TO SHIP';
+    scoreBadge.textContent = 'SAFE TO SHIP';
   } else {
     scoreBadge.className = 'score-badge badge-caution';
-    scoreBadge.textContent = '⚠️ CAUTION REQUIRED';
+    scoreBadge.textContent = 'CAUTION REQUIRED';
   }
 
   // Context Trail
@@ -277,19 +277,19 @@ async function renderIssue(issueKey) {
 
   const trailSteps = [
     {
-      icon: '📋',
+      icon: '1',
       type: 'Jira Issue',
       title: `${data.issueKey} · ${data.status.replace(/_/g, ' ')}`,
       meta: `Score: ${data.score}% · ${data.blastRadiusCategory}`
     },
     {
-      icon: '📘',
+      icon: '2',
       type: 'Documentation / context links (type unverified)',
       title: data.receipts.find(r => r.category === 'Documentation')?.message || 'No documentation evidence returned',
       meta: 'Remote-link context only; document type and freshness not verified'
     },
     {
-      icon: '⚡',
+      icon: '3',
       type: 'Downstream Services',
       title: data.blockers.length > 0 ? `Blocker: ${data.blockers[0].target}` : 'Downstream services: not verified by current graph query',
       meta: data.blockers.length > 0 ? data.blockers[0].reason : 'No blocker returned; regression risk unknown'

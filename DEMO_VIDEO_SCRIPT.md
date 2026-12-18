@@ -1,4 +1,4 @@
-# 🎬 ShipGuard Sentinel — OBSOLETE fixture-era demo script (superseded by live 4:25 video, 2026-12-18)
+# ShipGuard Sentinel — OBSOLETE fixture-era demo script (superseded by live 4:25 video, 2026-12-18)
 
 > Do not use: this script predates live Teamwork Graph verification, references 26 tests (now 42), and shows demo fixtures. The current demo video is recorded from the live test-org app.
 
