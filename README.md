@@ -1,9 +1,9 @@
 # ShipGuard Sentinel
 ### Evidence-first release-readiness checks for Atlassian Forge
 
-**Codegeist 2026 project · live-verified in development test org (Forge v4.7.0)**
+**Codegeist 2026 project · live-verified; production deployed (Forge production v2.2.0, development v5.1.0)**
 
-Live evidence (2026-12-18, dev-notex.atlassian.net): dashboard and KAN-1 issue panel return the same live Teamwork Graph result — release v2.4.0, 1 issue assessed (KAN-1), risk 55/100, CAUTION_REQUIRED, 0 blocked, receipts REC-DOC-MISSING-KAN-1 (+25) and REC-LIVE-COVERAGE-KAN-1 (+15). In-app MCP JSON-RPC dispatch of `calculate_blast_radius` returns the same live result. Not yet proven: Rovo agent live invocation (Rovo is not enabled on the test site; module and actions are configured only), external MCP-client compatibility, production deployment, and a judge installation link.
+Live evidence (2026-12-18, dev-notex.atlassian.net): dashboard and KAN-1 issue panel return the same live Teamwork Graph result — release v2.4.0, 1 issue assessed (KAN-1), risk 55/100, CAUTION_REQUIRED, 0 blocked, receipts REC-DOC-MISSING-KAN-1 (+25) and REC-LIVE-COVERAGE-KAN-1 (+15). In-app MCP JSON-RPC dispatch of `calculate_blast_radius` returns the same live result. Production environment is deployed (v2.2.0) with Teamwork Graph query keys configured, sharing is enabled, and the judge installation link (available in the Devpost submission) was created and verified. Demo video is public: https://youtu.be/1GGR0au9Joc (3:04). Devpost submission is submitted. Not yet proven: Rovo agent live invocation (Rovo is not enabled on the test site; module and actions are configured only) and external MCP-client compatibility.
 
 [![Tests](https://img.shields.io/badge/tests-local%20suite%20passing-brightgreen.svg)](tests/)
 [![Forge](https://img.shields.io/badge/Atlassian-Forge%20Custom%20UI-blue.svg)](https://developer.atlassian.com/platform/forge/)
@@ -151,10 +151,10 @@ Run `npm test` before using this local integration. The local MCP endpoint uses 
 
 | Track / technology | Source state | Claim threshold |
 | --- | --- | --- |
-| Forge | Deployed and installed in the development test org (v4.7.0); project page and issue panel live-verified | production deployment and judge installation link still pending |
+| Forge | Development v5.1.0 and production v2.2.0 deployed; project page and issue panel live-verified; sharing enabled, judge installation link created and verified (in Devpost submission) | judges install via the Devpost link; no configuration needed |
 | Rovo | `rovo:agent` and action modules configured | NOT live-tested — Rovo is not enabled on the test site; requires a Rovo-enabled site |
 | MCP | In-app JSON-RPC dispatch of `calculate_blast_radius` live-verified; other tools local stdio/demo | external IDE/client compatibility not yet proven |
-| Teamwork Graph | Both persisted queries live-verified in the development test org (v2.4.0, KAN-1, 55/100) | production-environment verification pending |
+| Teamwork Graph | Both persisted queries live-verified (v2.4.0, KAN-1, 55/100); query keys configured in production environment | judge-site data depends on their release versions |
 | Marketplace publication | not published | do **not** select a Marketplace-published-app category |
 
 ## Security and dependency note

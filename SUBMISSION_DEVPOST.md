@@ -52,7 +52,7 @@ The difficult part was separating a compelling demo from a trustworthy integrati
 ## Accomplishments that we're proud of
 
 - Local native-Node test coverage for fixture isolation, live issue/release query mapping, empty-evidence handling, deterministic scoring, MCP protocol behavior, and Rovo action dispatch.
-- Live-verified in the development test org (Forge v4.7.0, 2026-12-18): dashboard and KAN-1 issue panel show the same live Teamwork Graph result (release v2.4.0, KAN-1, 55/100, CAUTION_REQUIRED), and in-app MCP dispatch returns the same score.
+- Live-verified (2026-12-18; development v5.1.0, production v2.2.0 deployed): dashboard and KAN-1 issue panel show the same live Teamwork Graph result (release v2.4.0, KAN-1, 55/100, CAUTION_REQUIRED), and in-app MCP dispatch returns the same score.
 - Live-mode tests prove missing Teamwork Graph configuration fails closed rather than falling back to demo fixtures.
 - Public source includes an Apache-2.0 license, persisted-query source files, six granular Teamwork Graph scopes (plus Jira read/write), and a documented development/test-org setup path.
 
@@ -62,7 +62,7 @@ Connected context is useful only when its provenance is clear. A flashy dashboar
 
 ## What's next
 
-- Production-environment deployment and a judge installation link (both pending; currently development test org only).
+- Production deployment (v2.2.0) and judge installation link are done and verified; the link is in the Devpost submission.
 - Live-test the Rovo agent on a Rovo-enabled site, and external MCP-client compatibility.
 - Extend the evidence contract with verified pull-request, build, and documentation fields.
 - Add deployment-gate integrations only after those evidence sources are tested.
@@ -70,13 +70,12 @@ Connected context is useful only when its provenance is clear. A flashy dashboar
 ## Links
 
 - **Source:** https://github.com/Devv66/shipguard-sentinel
-- **Demo video:** Recorded from the live test-org app (4:25, English voiceover); public YouTube upload pending.
+- **Demo video:** https://youtu.be/1GGR0au9Joc (3:04, public, English voiceover)
+- **Devpost:** submitted, Apps for Software Teams, bonus: Best apps with Teamwork Graph integration
 - **Live Teamwork Graph setup guide:** `docs/teamwork-graph/README.md` in the public repository
 
 ## Do not claim until independently proven
 
-- a judge-installable Forge distribution link until it has been created and tested in a clean Jira test environment,
-- a production Forge deployment until it has been successfully deployed and installed,
 - a Marketplace publication,
 - external MCP-client compatibility,
 - specific performance timing, or
