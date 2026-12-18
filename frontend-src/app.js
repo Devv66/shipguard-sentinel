@@ -216,6 +216,8 @@ async function renderIssue(issueKey) {
 
   dialScore.textContent = '...';
   scoreBadge.textContent = 'ANALYZING...';
+  const loadingSource = document.getElementById('data-source-indicator');
+  if (loadingSource) { loadingSource.textContent = 'ANALYZING…'; loadingSource.className = 'pill-badge pill-blue'; }
   scoreBadge.className = 'score-badge badge-caution';
 
   let data;
@@ -282,15 +284,15 @@ async function renderIssue(issueKey) {
     },
     {
       icon: '📘',
-      type: 'Confluence Spec',
-      title: data.receipts.find(r => r.category === 'Documentation')?.message || 'Confluence ADR Record',
-      meta: 'Traversed via Teamwork Graph'
+      type: 'Documentation / context links (type unverified)',
+      title: data.receipts.find(r => r.category === 'Documentation')?.message || 'No documentation evidence returned',
+      meta: 'Remote-link context only; document type and freshness not verified'
     },
     {
       icon: '⚡',
       type: 'Downstream Services',
-      title: data.blockers.length > 0 ? `Blocker: ${data.blockers[0].target}` : 'Dependencies Verified Healthy',
-      meta: data.blockers.length > 0 ? data.blockers[0].reason : 'Zero critical regression predicted'
+      title: data.blockers.length > 0 ? `Blocker: ${data.blockers[0].target}` : 'Downstream services: not verified by current graph query',
+      meta: data.blockers.length > 0 ? data.blockers[0].reason : 'No blocker returned; regression risk unknown'
     }
   ];
 

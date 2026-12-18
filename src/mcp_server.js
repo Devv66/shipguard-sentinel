@@ -11,7 +11,7 @@ import { assessReleaseReadiness } from './release_assessment.js';
 export const MCP_TOOLS = [
   {
     name: 'calculate_blast_radius',
-    description: 'Calculates a deterministic 0-100 blast radius score for a Jira issue based on Teamwork Graph context, ADR presence, downstream services, and on-call coverage.',
+    description: 'Calculates a deterministic 5-100 blast radius score for a Jira issue from returned Teamwork Graph context; evidence categories not returned are reported as unknown gaps.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -39,7 +39,7 @@ export const MCP_TOOLS = [
   },
   {
     name: 'query_teamwork_graph',
-    description: 'Traverses Atlassian Teamwork Graph Cypher relationships for an issue, returning linked Confluence specs, downstream services, and PRs.',
+    description: 'Returns the configured Teamwork Graph query result for an issue (blockers, linked work items, remote-link context), or an explicit configuration error. Local stdio/demo tool.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -53,7 +53,7 @@ export const MCP_TOOLS = [
   },
   {
     name: 'scan_context_gaps',
-    description: 'Scans for missing Architectural Decision Records (ADRs), unlinked PRs, and out-of-office downstream service owners.',
+    description: 'Scans returned evidence for context gaps; categories not returned by the configured source are reported as unknown, never as verified.',
     inputSchema: {
       type: 'object',
       properties: {

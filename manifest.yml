@@ -11,7 +11,7 @@ modules:
   jira:issuePanel:
     - key: shipguard-issue-panel
       title: ShipGuard Context & Blast Radius
-      icon: https://cdn-icons-png.flaticon.com/512/3208/3208726.png
+      icon: resource:main-icon;icon.png
       resource: main-ui
       resolver:
         function: ui-resolver
@@ -20,7 +20,7 @@ modules:
   rovo:agent:
     - key: shipguard-sentinel-agent
       name: ShipGuard Sentinel
-      description: Autonomous release readiness, Teamwork Graph context auditor, and
+      description: Evidence-first release readiness, Teamwork Graph context auditor, and
         blast-radius calculator.
       prompt: >
         You are ShipGuard Sentinel, an evidence-first release readiness auditor.
@@ -77,7 +77,7 @@ modules:
 
     - key: calculate-blast-radius
       name: Calculate Blast Radius
-      description: Computes deterministic 0-100 blast radius score for a Jira issue using returned issue context; unavailable downstream relationships remain unknown.
+      description: Computes deterministic 5-100 blast radius score for a Jira issue using returned issue context; unavailable downstream relationships remain unknown.
       function: actionHandler
       actionType: READ_ONLY
       inputs:
@@ -124,6 +124,8 @@ modules:
 resources:
   - key: main-ui
     path: static/frontend
+  - key: main-icon
+    path: static/frontend
 
 app:
   rovo:
@@ -146,5 +148,4 @@ permissions:
     - read:graph:version:jira
     - read:graph:issue-status:jira
     - read:graph:priority:jira
-    - read:graph:user:atlassian
     - read:graph:issue-remote-link:jira

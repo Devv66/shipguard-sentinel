@@ -14,7 +14,7 @@ There is **no implicit fallback**. A missing query key, invalid input, API failu
 
 ## Required Teamwork Graph scopes
 
-The issue-context query reads `JiraWorkItem`, `JiraWorkItemStatus`, `JiraWorkItemPriority`, `AtlassianUser`, and `JiraWorkItemRemoteLink`. The project-scoped release query also traverses `JiraSpace` → `JiraVersion` → `JiraWorkItem`. The manifest therefore requests these seven granular scopes:
+The issue-context query reads `JiraWorkItem`, `JiraWorkItemStatus`, `JiraWorkItemPriority`, and `JiraWorkItemRemoteLink` (assignee user is not returned, so no user scope is requested). The project-scoped release query also traverses `JiraSpace` → `JiraVersion` → `JiraWorkItem`. The manifest therefore requests these six granular graph scopes, plus `read:jira-work` and `write:jira-work`:
 
 ```text
 read:graph:issue:jira
@@ -22,7 +22,6 @@ read:graph:project:jira
 read:graph:version:jira
 read:graph:issue-status:jira
 read:graph:priority:jira
-read:graph:user:atlassian
 read:graph:issue-remote-link:jira
 ```
 

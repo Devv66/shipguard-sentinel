@@ -72,7 +72,6 @@ test('Forge manifest: requests every granular Teamwork Graph scope used by the l
     'read:graph:version:jira',
     'read:graph:issue-status:jira',
     'read:graph:priority:jira',
-    'read:graph:user:atlassian',
     'read:graph:issue-remote-link:jira'
   ]) {
     assert.match(manifest, new RegExp(`^\\s*-\\s+${scope}$`, 'm'));

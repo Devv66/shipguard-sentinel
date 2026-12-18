@@ -10,7 +10,7 @@ import { queryTeamworkGraph, normalizeIssueKey, requireIssueKey } from './twg_gr
 const RESOLVED_STATUSES = new Set(['DONE', 'CLOSED', 'RESOLVED', 'VERIFIED', 'RELEASED']);
 
 /**
- * Calculates a deterministic 0-100 blast radius score for a given Jira issue
+ * Calculates a deterministic 5-100 blast radius score for a given Jira issue
  * based on multi-hop relationships extracted from the Atlassian Teamwork Graph.
  */
 export async function calculateBlastRadius(rawIssueKey, graphOptions = {}) {

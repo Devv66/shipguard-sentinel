@@ -20,7 +20,7 @@
       <div class="header-badges">
         <span class="pill-badge pill-purple">Rovo module configured</span>
         <span class="pill-badge pill-blue">MCP protocol implemented</span>
-        <span class="pill-badge pill-yellow" id="data-source-indicator">DEMO FIXTURE — NOT LIVE TENANT DATA</span>
+        <span class="pill-badge pill-blue" id="data-source-indicator">ANALYZING…</span>
       </div>
     </header>
 
@@ -138,7 +138,7 @@
           <span class="pill-badge pill-purple">rovo:agent Module</span>
         </div>
         <p style="font-size: 13px; color: var(--ds-text-subtle); margin-bottom: 16px;">
-          Open the installed Forge Rovo agent directly from this Jira issue. The agent uses its deployed actions and reports missing Teamwork Graph evidence explicitly.
+          The rovo:agent module and its actions are configured in the manifest. Opening the agent requires a Rovo-enabled Atlassian site; on sites without Rovo enabled this will report that Rovo is unavailable. The agent has not been live-tested on a Rovo-enabled site yet.
         </p>
 
         <div style="margin-bottom: 16px;">
@@ -148,7 +148,7 @@
         </div>
 
         <div class="terminal-box" id="rovo-terminal">
-Open the deployed ShipGuard Sentinel agent in Rovo Chat to run a real assessment.
+Rovo module configured. A Rovo-enabled site is required to open @ShipGuard in Rovo Chat.
         </div>
       </div>
     </section>
@@ -161,16 +161,16 @@ Open the deployed ShipGuard Sentinel agent in Rovo Chat to run a real assessment
           <span class="pill-badge pill-blue">rovo:mcp Module</span>
         </div>
         <p style="font-size: 13px; color: var(--ds-text-subtle); margin-bottom: 16px;">
-          ShipGuard includes a JSON-RPC 2.0 MCP implementation. The standalone button calls the local preview server; external IDE use requires the documented local/Forge setup and must not be described as a hosted public endpoint.
+          In this Forge app, MCP JSON-RPC dispatch is live for calculate_blast_radius only and returns the live Teamwork Graph result. The other tools run in the local stdio/demo implementation. External IDE use requires the documented local setup; this is not a hosted public MCP endpoint and external-client compatibility has not been live-tested.
         </p>
 
         <div style="background: #FAFBFC; border: 1px solid var(--ds-border); border-radius: 6px; padding: 14px; margin-bottom: 16px;">
-          <div style="font-weight: 600; font-size: 13px; margin-bottom: 6px;">Exposed MCP Tools:</div>
+          <div style="font-weight: 600; font-size: 13px; margin-bottom: 6px;">MCP Tools (in-app live dispatch: calculate_blast_radius only; others local stdio/demo):</div>
           <ul style="padding-left: 20px; font-size: 12px; color: var(--ds-text);">
-            <li><code>calculate_blast_radius</code>: Computes 0-100 risk score and verification receipts</li>
-            <li><code>assess_release_readiness</code>: Live mode uses a registered JiraVersion membership query, then audits only returned issue keys; empty membership is not marked ready</li>
-            <li><code>query_teamwork_graph</code>: Returns the configured query result or an explicit configuration error</li>
-            <li><code>scan_context_gaps</code>: Identifies only evidence categories returned by the configured source</li>
+            <li><code>calculate_blast_radius</code>: Computes 5-100 risk score and verification receipts — live in-app dispatch</li>
+            <li><code>assess_release_readiness</code>: Local stdio/demo tool; the live release assessment runs on the dashboard via the registered JiraVersion membership query</li>
+            <li><code>query_teamwork_graph</code>: Local stdio/demo tool only</li>
+            <li><code>scan_context_gaps</code>: Local stdio/demo tool only</li>
           </ul>
         </div>
 
@@ -198,7 +198,7 @@ Ready to dispatch MCP JSON-RPC call...
         </p>
 
         <div class="terminal-box" style="margin-bottom: 20px;">
-<span style="color: #FFAB00;">// Persisted query source — register before live Forge use</span>
+<span style="color: #FFAB00;">// Persisted query source — registered and live-verified in the development test org</span>
 <span style="color: #2684FF;">MATCH</span> (issue:JiraWorkItem {key: <span style="color: #36B37E;">$issueKey</span>})
 <span style="color: #2684FF;">OPTIONAL MATCH</span> (issue)-[:jira_work_item_blocks_jira_work_item]-&gt;(blocker:JiraWorkItem)
 <span style="color: #2684FF;">OPTIONAL MATCH</span> (issue)-[:jira_work_item_links_jira_work_item]-&gt;(linked:JiraWorkItem)
@@ -209,10 +209,10 @@ Ready to dispatch MCP JSON-RPC call...
        collect(DISTINCT context) <span style="color: #2684FF;">as</span> contextLinks
         </div>
 
-        <div style="background: #FFF7D6; border: 1px solid #FFE380; border-radius: 6px; padding: 14px;">
-          <h4 style="font-size: 13px; color: #7A5D00; margin-bottom: 4px;">⚠️ Development/test-org integration required</h4>
-          <p style="font-size: 12px; color: #5E4A00;">
-            Teamwork Graph is a Forge Preview capability. This project must show a real development-environment query response before making a live-integration or bonus-eligibility claim.
+        <div style="background: #E3FCEF; border: 1px solid #57D9A3; border-radius: 6px; padding: 14px;">
+          <h4 style="font-size: 13px; color: #006644; margin-bottom: 4px;">✅ Live persisted query verified (development test org)</h4>
+          <p style="font-size: 12px; color: #0747A6;">
+            Both persisted Teamwork Graph queries return live data in the development test organization (release v2.4.0, KAN-1, risk 55/100, CAUTION_REQUIRED). Production environment and judge installation link are still pending.
           </p>
         </div>
       </div>

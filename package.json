@@ -2,7 +2,7 @@
   "name": "shipguard-forge",
   "version": "1.0.0",
   "type": "module",
-  "description": "ShipGuard: Autonomous Release Readiness & Blast-Radius Sentinel for Atlassian Forge, Rovo, and Teamwork Graph",
+  "description": "ShipGuard: Evidence-first Release Readiness & Blast-Radius Sentinel for Atlassian Forge, Rovo, and Teamwork Graph",
   "main": "src/index.js",
   "engines": {
     "node": "^22.23.4 || ^24.22.1"

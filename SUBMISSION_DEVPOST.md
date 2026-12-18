@@ -15,7 +15,7 @@ ShipGuard Sentinel explores a simple principle: **receipts over hallucinations**
 
 ShipGuard Sentinel has a deterministic blast-radius engine that produces:
 
-- a bounded 0–100 risk score,
+- a bounded 5–100 risk score,
 - an explicit release status,
 - receipt records explaining the calculation,
 - unresolved-blocker handling that does not penalize already resolved dependencies, and
@@ -28,15 +28,15 @@ The project has two deliberately separate execution modes:
 
 An empty live release result is explicitly `EVIDENCE_UNAVAILABLE`, not `READY`, because a successful empty Teamwork Graph response can mean an unmatched version, withheld graph scope, or user-permission filtering.
 
-The Forge manifest includes a Jira project page, Jira issue panel, Rovo agent/actions, and MCP module declarations. The repository also includes a JSON-RPC 2.0 MCP implementation for local-development use.
+The Forge manifest includes a Jira project page, Jira issue panel, Rovo agent/actions, and MCP module declarations. Inside the app, MCP JSON-RPC dispatch of `calculate_blast_radius` returns the live result; the repository also includes a JSON-RPC 2.0 MCP stdio implementation for local-development use (demo fixtures). The Rovo agent module is configured but has not been live-tested, because Rovo is not enabled on our test site.
 
 ## How we built it
 
 - **Atlassian Forge:** Custom UI resources, resolvers, action modules, Jira project/issue surfaces, and a development-environment setup path.
 - **Teamwork Graph:** Persisted-query adapters using Forge `api.asUser().requestTeamworkGraph()`. The release adapter traverses the documented `JiraVersion → JiraWorkItem` relationship; the issue adapter retrieves returned context.
 - **Deterministic scoring:** A Node.js rule engine that clamps scores to 5–100 and produces receipt IDs plus explicit remediation guidance.
-- **Rovo:** A `rovo:agent` declaration and reusable actions for issue assessment, release assessment, context-gap scanning, and receipt posting.
-- **MCP:** JSON-RPC 2.0 handling for `initialize`, `ping`, `tools/list`, and `tools/call`.
+- **Rovo:** A `rovo:agent` declaration and reusable actions for issue assessment, release assessment, context-gap scanning, and receipt posting. Configured, not live-tested (Rovo not enabled on the test site).
+- **MCP:** JSON-RPC 2.0 handling for `initialize`, `ping`, `tools/list`, and `tools/call`. In-app live dispatch is verified for `calculate_blast_radius`; other tools run in the local stdio/demo implementation.
 - **Custom UI:** A bundled Forge bridge client. The standalone preview visibly labels fixture data; a Forge iframe uses resolver invocation.
 
 ## Challenges we ran into
@@ -52,9 +52,9 @@ The difficult part was separating a compelling demo from a trustworthy integrati
 ## Accomplishments that we're proud of
 
 - Local native-Node test coverage for fixture isolation, live issue/release query mapping, empty-evidence handling, deterministic scoring, MCP protocol behavior, and Rovo action dispatch.
-- Local dashboard, resolver, and MCP endpoint smoke-tested.
+- Live-verified in the development test org (Forge v4.7.0, 2026-12-18): dashboard and KAN-1 issue panel show the same live Teamwork Graph result (release v2.4.0, KAN-1, 55/100, CAUTION_REQUIRED), and in-app MCP dispatch returns the same score.
 - Live-mode tests prove missing Teamwork Graph configuration fails closed rather than falling back to demo fixtures.
-- Public source includes an Apache-2.0 license, persisted-query source files, seven granular Teamwork Graph scopes, and a documented development/test-org setup path.
+- Public source includes an Apache-2.0 license, persisted-query source files, six granular Teamwork Graph scopes (plus Jira read/write), and a documented development/test-org setup path.
 
 ## What we learned
 
@@ -62,15 +62,15 @@ Connected context is useful only when its provenance is clear. A flashy dashboar
 
 ## What's next
 
-- Register both persisted Teamwork Graph queries against a Forge development app in a test organization.
-- Capture real issue and release responses, then a real Rovo invocation, before making live-integration claims.
+- Production-environment deployment and a judge installation link (both pending; currently development test org only).
+- Live-test the Rovo agent on a Rovo-enabled site, and external MCP-client compatibility.
 - Extend the evidence contract with verified pull-request, build, and documentation fields.
 - Add deployment-gate integrations only after those evidence sources are tested.
 
 ## Links
 
 - **Source:** https://github.com/Devv66/shipguard-sentinel
-- **Demo video:** Pending a newly reviewed public recording. The previously used video was removed from the submission and is not represented as current evidence.
+- **Demo video:** Recorded from the live test-org app (4:25, English voiceover); public YouTube upload pending.
 - **Live Teamwork Graph setup guide:** `docs/teamwork-graph/README.md` in the public repository
 
 ## Do not claim until independently proven
@@ -78,7 +78,6 @@ Connected context is useful only when its provenance is clear. A flashy dashboar
 - a judge-installable Forge distribution link until it has been created and tested in a clean Jira test environment,
 - a production Forge deployment until it has been successfully deployed and installed,
 - a Marketplace publication,
-- a live Teamwork Graph response,
 - external MCP-client compatibility,
 - specific performance timing, or
-- eligibility for a bonus track.
+- a live Rovo invocation (module configured; Rovo not enabled on the test site).

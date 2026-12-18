@@ -1,7 +1,9 @@
 # 🛡️ ShipGuard Sentinel
 ### Evidence-first release-readiness checks for Atlassian Forge
 
-**Codegeist 2026 project · locally verified source release candidate**
+**Codegeist 2026 project · live-verified in development test org (Forge v4.7.0)**
+
+Live evidence (2026-12-18, dev-notex.atlassian.net): dashboard and KAN-1 issue panel return the same live Teamwork Graph result — release v2.4.0, 1 issue assessed (KAN-1), risk 55/100, CAUTION_REQUIRED, 0 blocked, receipts REC-DOC-MISSING-KAN-1 (+25) and REC-LIVE-COVERAGE-KAN-1 (+15). In-app MCP JSON-RPC dispatch of `calculate_blast_radius` returns the same live result. Not yet proven: Rovo agent live invocation (Rovo is not enabled on the test site; module and actions are configured only), external MCP-client compatibility, production deployment, and a judge installation link.
 
 [![Tests](https://img.shields.io/badge/tests-local%20suite%20passing-brightgreen.svg)](tests/)
 [![Forge](https://img.shields.io/badge/Atlassian-Forge%20Custom%20UI-blue.svg)](https://developer.atlassian.com/platform/forge/)
@@ -36,9 +38,9 @@ JiraVersion → JiraWorkItem membership query
 - Release aggregation is conservative: any blocked issue blocks the release; any caution/incomplete issue requires review; only fully covered assessments can become `READY`.
 - Live mode never inserts a demo release list or demo issue result.
 
-The exact contracts, six granular graph scopes, query files, owner setup, and proof plan are in [`docs/teamwork-graph/README.md`](docs/teamwork-graph/README.md).
+The exact contracts, six granular graph scopes, query files, and owner setup are in [`docs/teamwork-graph/README.md`](docs/teamwork-graph/README.md).
 
-## Verified local capabilities
+## Verified capabilities (local tests + live test org)
 
 | Capability | Evidence |
 | --- | --- |
@@ -124,9 +126,9 @@ The live adapter is [`src/live_teamwork_graph.js`](src/live_teamwork_graph.js). 
 | Saved query | Required result aliases |
 | --- | --- |
 | Issue context | `issue`, `blockers`, `linkedWorkItems`, `contextLinks` |
-| Release membership | `issues` |
+| Release membership | `version`, `issue` |
 
-The current release query touches `JiraVersion` and `JiraWorkItem`; the issue query also reads status, priority, assignee user, and Jira remote-link context. `manifest.yml` declares the minimum six granular scopes required for those object types. Future query versions must add scopes and tests before using new evidence types.
+The current release query touches `JiraVersion` and `JiraWorkItem`; the issue query also reads status, priority, and Jira remote-link context (assignee is not returned by the current query). `manifest.yml` declares the six granular graph scopes required for those object types, plus `read:jira-work` and `write:jira-work`. Future query versions must add scopes and tests before using new evidence types.
 
 ## MCP local configuration
 
@@ -143,16 +145,16 @@ The repository includes a local line-delimited JSON-RPC MCP stdio runner (`npm r
 }
 ```
 
-Run `npm test` before using this local integration. The local MCP endpoint uses explicit demo fixtures; an authenticated Forge/Rovo invocation uses the live-mode graph path.
+Run `npm test` before using this local integration. The local MCP endpoint uses explicit demo fixtures. Inside the Forge app, MCP JSON-RPC dispatch of `calculate_blast_radius` uses the live-mode graph path (live-verified); the Rovo actions share the same handler but have not been live-tested because Rovo is not enabled on the test site.
 
 ## Codegeist evidence status
 
 | Track / technology | Source state | Claim threshold |
 | --- | --- | --- |
-| Forge | Custom UI modules, resolvers, actions, and development deploy instructions are present | successful test-org deployment |
-| Rovo | `rovo:agent` and action modules are declared | real Rovo invocation in a test org |
-| MCP | JSON-RPC implementation and tests are present | live/IDE proof if claimed as working with an external client |
-| Teamwork Graph | persisted issue and release adapters, contracts, and tests are present | real test-org responses for both queries |
+| Forge | Deployed and installed in the development test org (v4.7.0); project page and issue panel live-verified | production deployment and judge installation link still pending |
+| Rovo | `rovo:agent` and action modules configured | NOT live-tested — Rovo is not enabled on the test site; requires a Rovo-enabled site |
+| MCP | In-app JSON-RPC dispatch of `calculate_blast_radius` live-verified; other tools local stdio/demo | external IDE/client compatibility not yet proven |
+| Teamwork Graph | Both persisted queries live-verified in the development test org (v2.4.0, KAN-1, 55/100) | production-environment verification pending |
 | Marketplace publication | not published | do **not** select a Marketplace-published-app category |
 
 ## Security and dependency note
