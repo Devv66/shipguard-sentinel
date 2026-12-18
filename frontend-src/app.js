@@ -442,7 +442,25 @@ async function runMcpTest() {
   const terminal = document.getElementById('mcp-terminal');
   terminal.innerHTML = `<span style="color: #6B778C;">Calling ShipGuard MCP Server: tools/call calculate_blast_radius...</span>`;
 
+  const rpcBody = {
+        jsonrpc: '2.0',
+        id: 'req-01',
+        method: 'tools/call',
+        params: {
+          name: 'calculate_blast_radius',
+          arguments: { issueKey: currentIssue }
+        }
+      };
   try {
+    // Inside Forge, dispatch through the resolver (live mode). The
+    // standalone preview has no Forge bridge and uses /api/mcp instead.
+    try {
+      const json = await invoke('mcpJsonRpc', rpcBody);
+      terminal.textContent = JSON.stringify(json, null, 2);
+      return;
+    } catch (bridgeError) {
+      if (!isStandalonePreview()) throw bridgeError;
+    }
     const res = await fetch('/api/mcp', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

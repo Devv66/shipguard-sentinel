@@ -117,6 +117,33 @@ resolver.define('postReceiptToIssue', async (req) => {
   };
 });
 
+// 4. UI Resolver: MCP JSON-RPC dispatch inside Forge (live mode).
+// The standalone preview posts to /api/mcp; inside Forge there is no such
+// HTTP route, so the Custom UI invokes this resolver instead. Only
+// calculate_blast_radius is dispatched live here; other methods return a
+// JSON-RPC error rather than a fabricated response.
+resolver.define('mcpJsonRpc', async (req) => {
+  const rpc = req?.payload || {};
+  const id = rpc.id ?? null;
+  if (rpc.method !== 'tools/call' || rpc.params?.name !== 'calculate_blast_radius') {
+    return { jsonrpc: '2.0', id, error: { code: -32601, message: 'Only tools/call calculate_blast_radius is dispatched live in Forge.' } };
+  }
+  const issueKey = requireIssueKey(rpc.params?.arguments?.issueKey);
+  const assessment = await calculateBlastRadius(issueKey, {
+    mode: 'live',
+    cloudId: req?.context?.cloudId
+  });
+  return {
+    jsonrpc: '2.0',
+    id,
+    result: {
+      content: [{ type: 'text', text: JSON.stringify(assessment, null, 2) }],
+      structuredContent: assessment,
+      isError: false
+    }
+  };
+});
+
 export const uiResolver = resolver.getDefinitions();
 
 /**
