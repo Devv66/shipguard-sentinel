@@ -235,7 +235,7 @@ const ENTERPRISE_GRAPH_NODES = {
 export function normalizeIssueKey(rawKey) {
   if (!rawKey || typeof rawKey !== 'string') return 'PROJ-1042';
   const trimmed = rawKey.trim().toUpperCase();
-  return /^[A-Z0-9]+-\d+$/.test(trimmed) ? trimmed : 'PROJ-1042';
+  return /^[A-Z][A-Z0-9_]{0,24}-\d{1,10}$/.test(trimmed) ? trimmed : 'PROJ-1042';
 }
 
 /**
@@ -248,8 +248,9 @@ export function requireIssueKey(rawKey) {
     throw new Error('A Jira issue key is required, for example PROJ-1042.');
   }
   const issueKey = rawKey.trim().toUpperCase();
-  if (!/^[A-Z0-9]+-\d+$/.test(issueKey)) {
-    throw new Error(`Invalid Jira issue key: ${rawKey}. Use the format PROJECT-123.`);
+  if (!/^[A-Z][A-Z0-9_]{0,24}-\d{1,10}$/.test(issueKey)) {
+    // Never echo untrusted input back into errors or logs.
+    throw new Error('Invalid Jira issue key. Use the format PROJECT-123.');
   }
   return issueKey;
 }

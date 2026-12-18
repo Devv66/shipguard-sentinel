@@ -853,3 +853,38 @@ test('Receipt: SHA-256 digest ID is deterministic for identical content', () => 
   assert.notEqual(buildReceiptId({ ...input, summary: 'Different' }), a);
   assert.notEqual(buildReceiptId({ ...input, nonce: 'other-nonce' }), a);
 });
+
+// ============================================================================
+// SECURITY HARDENING TESTS
+// ============================================================================
+
+test('Security: preview static paths cannot escape the frontend directory', async () => {
+  const { resolveStaticPath } = await import('../server.js');
+  assert.equal(resolveStaticPath('/../package.json'), null);
+  assert.equal(resolveStaticPath('/%2e%2e%2fmanifest.yml'), null);
+  assert.equal(resolveStaticPath('/..%2f..%2fsrc/index.js'), null);
+  assert.ok(resolveStaticPath('/index.html').endsWith('index.html'));
+  assert.ok(resolveStaticPath('/').endsWith('index.html'));
+});
+
+test('Security: malformed issue keys are rejected without echoing input', async () => {
+  const { requireIssueKey } = await import('../src/twg_graph.js');
+  assert.equal(requireIssueKey(' kan-1 '), 'KAN-1');
+  assert.throws(() => requireIssueKey('<script>alert(1)</script>'), (err) => {
+    assert.ok(!err.message.includes('<script>'));
+    return true;
+  });
+  assert.throws(() => requireIssueKey('1KAN-1'));
+  assert.throws(() => requireIssueKey(`KAN-${'9'.repeat(40)}`));
+});
+
+test('Security: MCP batch fan-out is bounded', async () => {
+  const batch = Array.from({ length: 21 }, (_, i) => ({ jsonrpc: '2.0', id: i, method: 'ping' }));
+  const res = await handleMcpRequest(batch);
+  assert.equal(res.error.code, -32600);
+});
+
+test('Security: unknown action is rejected without echoing the action key', async () => {
+  const res = await actionHandler({ actionKey: '<img src=x onerror=alert(1)>', payload: {} }, { shipguardGraphOptions: { mode: 'demo' } });
+  assert.equal(res.error, 'Unrecognized action key.');
+});

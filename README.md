@@ -157,6 +157,10 @@ Run `npm test` before using this local integration. The local MCP endpoint uses 
 | Teamwork Graph | Both persisted queries live-verified (v2.4.0, KAN-1, 55/100); query keys configured in production environment | judge-site data depends on their release versions |
 | Marketplace publication | not published | do **not** select a Marketplace-published-app category |
 
+## Security
+
+Least-privilege scopes (eight, read-only except receipt posting), fail-closed evidence handling, strict input validation, escaped rendering, and no tenant payload logging. Full statement: [`SECURITY.md`](SECURITY.md). Privacy and terms: [`PRIVACY.md`](PRIVACY.md), [`TERMS.md`](TERMS.md).
+
 ## Security and dependency note
 
 The dependency lockfile has known upstream advisories. Do not use a forced package downgrade as a substitute for Forge runtime testing. See [`docs/SHIPGUARD_AUDIT_2026-11-16.md`](docs/SHIPGUARD_AUDIT_2026-11-16.md) for the current independent audit and residual-risk record.

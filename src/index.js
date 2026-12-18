@@ -60,12 +60,13 @@ resolver.define('getReleaseDashboard', async (req) => {
   });
 });
 
-// 3. UI Resolver: Post Cryptographic Verification Receipt (With live Jira ADF comment support)
+// 3. UI Resolver: Post content-digest audit receipt as a Jira ADF comment
 resolver.define('postReceiptToIssue', async (req) => {
   const issueKey = requireIssueKey(req?.payload?.issueKey);
   const summary = String(req?.payload?.receiptSummary || 'ShipGuard Automated Pre-Flight Verification')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .trim()
-    .slice(0, 1_000);
+    .slice(0, 1_000) || 'ShipGuard Automated Pre-Flight Verification';
   const timestamp = new Date().toISOString();
   const receiptId = buildReceiptId({ issueKey, summary, timestamp, nonce: randomUUID() });
 
@@ -157,7 +158,8 @@ export async function actionHandler(event, context) {
   const actionKey = event?.actionKey || event?.action || '';
   const payload = event?.payload || event?.inputs || {};
 
-  console.log(`[Rovo:Action] Executing "${actionKey}" with payload:`, JSON.stringify(payload));
+  // Log only the action name. Payloads may contain tenant data and must
+  // never be written to Forge logs.
 
   switch (actionKey) {
     case 'calculate-blast-radius': {
@@ -200,7 +202,7 @@ export async function actionHandler(event, context) {
       const issueKey = graphOptions.mode === 'live'
         ? requireIssueKey(payload.issueKey)
         : normalizeIssueKey(payload.issueKey || 'PROJ-1042');
-      const summary = payload.receiptSummary || 'Pre-flight verified';
+      const summary = String(payload.receiptSummary || 'Pre-flight verified').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 1_000) || 'Pre-flight verified';
       const timestamp = new Date().toISOString();
       const hash = buildReceiptId({ issueKey, summary, timestamp, nonce: randomUUID() });
 
@@ -255,7 +257,7 @@ export async function actionHandler(event, context) {
         return await handleMcpRequest(payload);
       }
       return {
-        error: `Unrecognized action key: ${actionKey}`,
+        error: 'Unrecognized action key.',
         supportedActions: [
           'calculate-blast-radius',
           'assess-release-readiness',

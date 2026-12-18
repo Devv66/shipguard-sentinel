@@ -277,6 +277,10 @@ async function handleSingleMcpRequest(requestBody) {
  */
 export async function handleMcpRequest(requestBody) {
   if (Array.isArray(requestBody)) {
+    // Bound batch fan-out so one request cannot trigger unbounded work.
+    if (requestBody.length > 20) {
+      return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Batch size exceeds the limit of 20 requests.' } };
+    }
     return await Promise.all(requestBody.map(req => handleSingleMcpRequest(req)));
   }
   return await handleSingleMcpRequest(requestBody);
