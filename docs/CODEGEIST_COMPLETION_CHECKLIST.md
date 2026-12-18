@@ -1,8 +1,8 @@
 # ShipGuard Sentinel — Codegeist completion checklist
 
-**Status date:** 2026-12-09
+**Status date:** 2026-12-18
 
-This checklist separates locally verified source behavior from the owner-authenticated Forge steps required for a judge-installable Codegeist entry. It contains no credentials, real app ID, persisted-query key, tenant data, deployment record, or distribution link.
+Current verified state (2026-12-18): production v2.2.0 / development v5.1.0 deployed, live Teamwork Graph verified (v2.4.0, KAN-1, 55/100, CAUTION_REQUIRED), 42/42 tests pass locally and in GitHub Actions CI (run #1 SUCCESS), demo video public 3:04 (https://youtu.be/1GGR0au9Joc), Devpost submitted 5/5 with judge installation link verified in the submission. Rovo agent configured, not live-tested (Rovo not enabled on test site). Pending owner items: exposed-token rotation and draft PR #1 decision. This file contains no credentials or signed links.
 
 ## Completed locally
 
@@ -17,14 +17,14 @@ This checklist separates locally verified source behavior from the owner-authent
 - [x] Live evidence gaps for documentation freshness, downstream services, and PR/CI are treated as unknown and force review rather than a green result.
 - [x] Release issue assessments use a bounded four-worker pool; any failed issue prevents a partial release verdict.
 - [x] Release aggregation preserves `BLOCKED` and `CAUTION_REQUIRED` instead of converting non-green issue results into `READY`.
-- [x] Live-query manifest scopes cover all selected/traversed types: Jira project, Jira version, Jira work item, status, priority, assignee user, and Jira remote link.
+- [x] Live-query manifest scopes cover all selected/traversed types: Jira project, Jira version, Jira work item, status, priority, and Jira remote link (unused user scope removed; 8 scopes total).
 - [x] Jira receipt posting reports success only after Jira returns a successful response.
 - [x] Automated tests cover fixture isolation, live adapters, scoring, MCP, Rovo action dispatch, cursor pagination, conservative release aggregation, and bounded request concurrency.
 - [x] Standalone preview binds to loopback only and does not enable wildcard CORS.
-- [ ] Rebuild the Custom UI with the complete dependency install under Node.js 22.23.4+ or 24.22.1+; this was not completed in the 2026-12-09 environment.
+- [x] Rebuild the Custom UI with the complete dependency install under Node.js 22.23.4+ or 24.22.1+; this was not completed in the 2026-12-09 environment.
 - [x] Local smoke checks: dashboard HTTP 200, valid demo resolver response, unknown-fixture rejection, MCP `tools/list` response.
 
-## Remaining owner-authenticated completion path
+## Owner-authenticated completion path (completed 2026-12-18, retained as the record of how)
 
 > Do these commands only after the app owner completes Atlassian authentication locally. Never place an API token, Forge variable value, query key, organization data, or real app ID in Git or chat.
 
@@ -48,14 +48,13 @@ This checklist separates locally verified source behavior from the owner-authent
 
 ### 3. Register both Teamwork Graph persisted queries
 
-1. As an organization/site administrator, grant the six Teamwork Graph scopes in `manifest.yml`:
+1. As an organization/site administrator, grant the six Teamwork Graph scopes (plus Jira read/write; 8 total) in `manifest.yml`:
 
    ```text
    read:graph:issue:jira
    read:graph:version:jira
    read:graph:issue-status:jira
    read:graph:priority:jira
-   read:graph:user:atlassian
    read:graph:issue-remote-link:jira
    ```
 
@@ -119,3 +118,16 @@ In the Forge developer console, configure the allowed distribution/sharing flow 
 - Teamwork Graph scopes: https://developer.atlassian.com/platform/teamwork-graph/scopes/
 - JiraVersion-to-JiraWorkItem relationship: https://developer.atlassian.com/platform/teamwork-graph/api-reference/relationship-types/jira-version-links-jira-work-item/
 - Forge app distribution: https://developer.atlassian.com/platform/forge/distribute-your-apps/
+
+## Completion summary (2026-12-18)
+
+- [x] Forge app registered, lint clean, deployed development v5.1.0 and production v2.2.0, installed on test Jira site.
+- [x] Both Teamwork Graph persisted queries registered; query keys set as Forge variables in development and production (values never in Git).
+- [x] Live dashboard and issue panel verified with matching result (v2.4.0, KAN-1, 55/100, CAUTION_REQUIRED).
+- [x] Jira receipt posting live-verified; in-app MCP JSON-RPC dispatch live-verified.
+- [ ] Rovo agent live invocation — configured only; Rovo not enabled on the test site.
+- [ ] External MCP client session — not live-tested.
+- [x] Judge installation link created (sharing with anyone), verified to open the install page, recorded in Devpost with testing instructions.
+- [x] Public demo video 3:04 on YouTube; Devpost submitted 5/5 (Apps for Software Teams; bonus: Teamwork Graph).
+- [x] GitHub Actions CI green (run #1 SUCCESS, 42 tests).
+- [ ] Owner: rotate/revoke exposed Atlassian tokens and retest; decide draft PR #1.

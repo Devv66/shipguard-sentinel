@@ -1,5 +1,8 @@
 # ShipGuard Sentinel — independent audit and remediation record (2026-11-16)
 
+> **Current-state note (2026-12-18):** This audit is a historical record. Its pre-deployment statements are superseded: the app is now deployed (development v5.1.0, production v2.2.0), live Teamwork Graph is verified (v2.4.0, KAN-1, 55/100, CAUTION_REQUIRED), receipt posting and in-app MCP dispatch are live-verified, 42/42 tests pass in CI (GitHub Actions run #1 SUCCESS), the demo video is public (3:04, https://youtu.be/1GGR0au9Joc), Devpost is submitted 5/5 with a verified judge installation link, and Rovo remains configured but not live-tested (not enabled on the test site). Exposed-token rotation is pending with the owner. History below is preserved unchanged.
+
+
 ## Scope and evidence boundary
 
 The initial source audit examined the public repository at `https://github.com/Devv66/shipguard-sentinel`, commit `b168d9d5fc8d22052c462cb07509fe1900b4f20e`, using Node.js `20.20.2`. It found fixture-only release behavior, an incomplete live Teamwork Graph path, and Custom UI fallback problems.

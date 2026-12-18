@@ -1,4 +1,16 @@
-# ShipGuard Sentinel — local finalization report
+# ShipGuard Sentinel — finalization report
+
+## Current verified state (2026-12-18)
+
+- Forge deployed: development v5.1.0, production v2.2.0, installed on the test Jira site.
+- Live Teamwork Graph verified: release v2.4.0, KAN-1, 55/100, CAUTION_REQUIRED; dashboard and issue panel match; receipt posting to Jira live-verified; in-app MCP JSON-RPC dispatch live-verified.
+- Tests: 42/42 pass locally and in GitHub Actions CI (run #1 SUCCESS).
+- Demo video public (3:04): https://youtu.be/1GGR0au9Joc
+- Devpost Codegeist submission submitted (5/5 steps), category Apps for Software Teams, bonus Best apps with Teamwork Graph integration; judge installation link created, verified, and recorded in the Devpost submission (signed link not pasted in this repo).
+- Rovo agent module and actions are configured in the manifest but NOT live-tested: Rovo is not enabled on the test site. External MCP client compatibility is also not live-tested.
+- Pending (owner): rotate/revoke exposed Atlassian tokens, then retest. Draft PR #1 decision remains with the owner.
+
+The sections below are the historical 2026-12-09 local finalization record, preserved for provenance. Where they say deployment/installation/live verification had not happened, that was true then and is superseded by the current verified state above.
 
 **Prepared:** 2026-12-09  
 **Input archive:** `ShipGuard_Sentinel_Codegeist_ReleaseCandidate_2026-11-16.zip`  
